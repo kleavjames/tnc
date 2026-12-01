@@ -10,6 +10,8 @@ import { SeriesModule } from './series/series.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { DgroupModule } from './dgroup/dgroup.module.js';
+import { TelnyxModule } from './telnyx/telnyx.module.js';
 
 @Module({
   imports: [
@@ -22,6 +24,8 @@ import { StorageModule } from './storage/storage.module.js';
     MembersModule,
     SeriesModule,
     StorageModule,
+    DgroupModule,
+    TelnyxModule,
   ],
   controllers: [AppController],
   providers: [AppService],
