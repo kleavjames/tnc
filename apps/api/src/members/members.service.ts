@@ -2,10 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { TelnyxService } from '../telnyx/telnyx.service.js';
 import {
   parseMemberCreate,
   parseMemberFilters,
@@ -46,7 +48,12 @@ type MemberRow = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(MembersService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly telnyx: TelnyxService,
+  ) {}
 
   async list(query: { status?: unknown; branchId?: unknown; search?: unknown }) {
     const filters = parseMemberFilters(query);
@@ -156,10 +163,10 @@ export class MembersService {
 
   async approve(id: string) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const approved = await this.prisma.$transaction(async (tx) => {
         const current = await tx.member.findUnique({
           where: { id },
-          select: { membershipId: true },
+          select: { membershipId: true, status: true },
         });
         if (!current) {
           throw new NotFoundException('Member not found');
@@ -182,8 +189,16 @@ export class MembersService {
           data,
           select: memberSelect,
         });
-        return toMember(member);
+        return {
+          member: toMember(member),
+          alreadyApproved: current.status === 'approved',
+        };
       });
+
+      if (!approved.alreadyApproved) {
+        await this.notifyApproved(approved.member);
+      }
+      return approved.member;
     } catch (error) {
       throw mapMissing(error, 'Member not found');
     }
@@ -205,6 +220,24 @@ export class MembersService {
       throw mapMissing(error, 'Member not found');
     }
     return { deleted: true as const };
+  }
+
+  private async notifyApproved(member: {
+    mobileNumber: string;
+    membershipId: string | null;
+  }) {
+    if (!member.membershipId) {
+      return;
+    }
+    const text = `Your TNC membership is approved. Your membership ID is ${member.membershipId}.`;
+    try {
+      await this.telnyx.sendSms(member.mobileNumber, text);
+    } catch (error) {
+      this.logger.error(
+        `Failed to text approval for ${member.membershipId}`,
+        error,
+      );
+    }
   }
 
   private async requireUniqueName(firstName: string, lastName: string) {
