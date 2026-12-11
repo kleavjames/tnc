@@ -1,11 +1,17 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { parseLeaderId, parseMemberId, parseSearch } from './dgroup.input.js';
+import {
+  parseLeaderId,
+  parseMeetingCreate,
+  parseMemberId,
+  parseSearch,
+} from './dgroup.input.js';
 
 const RESULT_LIMIT = 8;
 
@@ -46,6 +52,38 @@ function availableWhere(search?: string) {
 @Injectable()
 export class DgroupService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async createMeeting(body: unknown) {
+    const data = parseMeetingCreate(body);
+    const leader = await this.prisma.member.findUnique({
+      where: { id: data.leaderId },
+      select: { id: true, isDgroupLeader: true },
+    });
+    if (!leader) {
+      throw new NotFoundException('Member not found');
+    }
+    if (!leader.isDgroupLeader) {
+      throw new BadRequestException(
+        'Only a dgroup leader can create a meeting.',
+      );
+    }
+    return this.prisma.dgroupMeeting.create({
+      data: {
+        name: data.name,
+        description: data.description,
+        days: data.days,
+        time: data.time,
+        leaderId: leader.id,
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        days: true,
+        time: true,
+      },
+    });
+  }
 
   listMeetings(leaderId?: unknown) {
     const leader = parseLeaderId(leaderId);

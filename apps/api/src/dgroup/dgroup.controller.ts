@@ -20,6 +20,11 @@ export class DgroupController {
     return this.dgroup.listMeetings(leaderId);
   }
 
+  @Post('meetings')
+  createMeeting(@Body() body: unknown) {
+    return this.dgroup.createMeeting(body);
+  }
+
   @Get('available-members')
   availableMembers(@Query('search') search?: string) {
     return this.dgroup.availableMembers(search);

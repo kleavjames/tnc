@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { DgroupService } from './dgroup.service.js';
 
 function service(prisma: object) {
@@ -40,6 +44,79 @@ function assignPrisma(
 }
 
 describe('DgroupService', () => {
+  it('creates a meeting for a dgroup leader', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'meet2' });
+    await service({
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'leader',
+          isDgroupLeader: true,
+        }),
+      },
+      dgroupMeeting: { create },
+    }).createMeeting({
+      leaderId: ' leader ',
+      name: ' Youth ',
+      description: ' Friday group ',
+      days: ['friday', 'monday', 'friday'],
+      time: '19:00',
+    });
+
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        name: 'Youth',
+        description: 'Friday group',
+        days: ['monday', 'friday'],
+        time: '19:00',
+        leaderId: 'leader',
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        days: true,
+        time: true,
+      },
+    });
+  });
+
+  it('rejects a meeting for a member who is not a dgroup leader', async () => {
+    const create = vi.fn();
+    await expect(
+      service({
+        member: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'm2',
+            isDgroupLeader: false,
+          }),
+        },
+        dgroupMeeting: { create },
+      }).createMeeting({
+        leaderId: 'm2',
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a meeting when the leader is missing', async () => {
+    const create = vi.fn();
+    await expect(
+      service({
+        member: { findUnique: vi.fn().mockResolvedValue(null) },
+        dgroupMeeting: { create },
+      }).createMeeting({
+        leaderId: 'missing',
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('lists meetings by name when no leader is given', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ dgroupMeeting: { findMany } }).listMeetings('  ');

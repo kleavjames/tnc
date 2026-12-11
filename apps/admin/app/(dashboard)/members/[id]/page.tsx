@@ -95,7 +95,11 @@ export default async function MemberPage({
           </TabsContent>
 
           <TabsContent value="dgroup">
-            <DgroupMeetingsPanel meetings={meetings} />
+            <DgroupMeetingsPanel
+              leaderId={member.id}
+              canCreate={member.isDgroupLeader}
+              meetings={meetings}
+            />
           </TabsContent>
 
           <TabsContent value="glc">
