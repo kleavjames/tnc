@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -33,6 +34,14 @@ export class DgroupController {
   @Post('meetings/:meetingId/members')
   assign(@Param('meetingId') meetingId: string, @Body() body: unknown) {
     return this.dgroup.assign(meetingId, body);
+  }
+
+  @Delete('meetings/:meetingId/members/:memberId')
+  unassign(
+    @Param('meetingId') meetingId: string,
+    @Param('memberId') memberId: string,
+  ) {
+    return this.dgroup.unassign(meetingId, memberId);
   }
 
   @Post('meetings/:meetingId/invitations')

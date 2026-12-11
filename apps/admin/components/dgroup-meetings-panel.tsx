@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, UserMinusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
@@ -26,6 +26,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from "@repo/ui/components/modal";
+import { Modal as ConfirmModal } from "@repo/ui/modal";
 import type { DgroupAttendee, LeaderDgroupMeeting } from "@/lib/dgroup-types";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
@@ -42,6 +43,8 @@ const WEEKDAYS = [
 
 const MEMBER_COLUMN = "14rem";
 const ID_COLUMN = "11rem";
+const ACTIONS_COLUMN = "5.75rem";
+const TABLE_WIDTH = `calc(${MEMBER_COLUMN} + ${ID_COLUMN} + ${ACTIONS_COLUMN})`;
 
 export function DgroupMeetingsPanel({
   leaderId,
@@ -98,8 +101,12 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const [results, setResults] = React.useState<DgroupAttendee[]>([]);
   const [searching, setSearching] = React.useState(false);
   const [addingId, setAddingId] = React.useState<string | null>(null);
+  const [removing, setRemoving] = React.useState<DgroupAttendee | null>(null);
+  const [pendingRemove, setPendingRemove] = React.useState(false);
+  const [removeError, setRemoveError] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const requestId = React.useRef(0);
+  const busy = addingId !== null || pendingRemove;
 
   const schedule = [
     meeting.days.map(labelize).join(", "),
@@ -192,6 +199,44 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
     }
   }
 
+  function onRemoveOpenChange(open: boolean) {
+    if (pendingRemove) {
+      return;
+    }
+    if (!open) {
+      setRemoving(null);
+      setRemoveError(null);
+    }
+  }
+
+  async function remove() {
+    if (!removing) {
+      return;
+    }
+    setPendingRemove(true);
+    setRemoveError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(meeting.id)}/members/${encodeURIComponent(removing.id)}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not remove this member."),
+        );
+      }
+      toast.success(`${memberName(removing)} removed from this meeting.`);
+      setRemoving(null);
+      router.refresh();
+    } catch (err) {
+      setRemoveError(
+        err instanceof Error ? err.message : "Could not remove this member.",
+      );
+    } finally {
+      setPendingRemove(false);
+    }
+  }
+
   const text = query.trim();
   const showAddEmpty =
     text.length > 0 && !searching && results.length === 0 && !error;
@@ -224,7 +269,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                     <button
                       type="button"
                       className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
-                      disabled={addingId !== null}
+                      disabled={busy}
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => void add(member)}
                     >
@@ -244,8 +289,8 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead
-                colSpan={2}
-                style={lockedColumn(`calc(${MEMBER_COLUMN} + ${ID_COLUMN})`)}
+                colSpan={3}
+                style={lockedColumn(TABLE_WIDTH)}
                 className="border-r border-b border-foreground bg-foreground text-background p-4"
               >
                 <div className="flex flex-row items-center justify-between gap-1">
@@ -269,15 +314,15 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
             </TableRow>
             <TableRow className="hover:bg-transparent">
               <TableHead
-                colSpan={2}
-                style={lockedColumn(`calc(${MEMBER_COLUMN} + ${ID_COLUMN})`)}
+                colSpan={3}
+                style={lockedColumn(TABLE_WIDTH)}
                 className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
               >
                 <div className="relative">
                   <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={query}
-                    disabled={addingId !== null}
+                    disabled={busy}
                     onChange={(event) => {
                       setQuery(event.target.value);
                       setError(null);
@@ -305,14 +350,20 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
               >
                 Membership ID
               </TableHead>
+              <TableHead
+                style={lockedColumn(ACTIONS_COLUMN)}
+                className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+              >
+                Actions
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visibleMembers.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={2}
-                  style={lockedColumn(`calc(${MEMBER_COLUMN} + ${ID_COLUMN})`)}
+                  colSpan={3}
+                  style={lockedColumn(TABLE_WIDTH)}
                   className="sticky left-0 z-10 border-r bg-card py-8 text-center text-sm text-muted-foreground"
                 >
                   {query.trim()
@@ -356,6 +407,24 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                   >
                     {member.membershipId ?? "—"}
                   </TableCell>
+                  <TableCell
+                    style={lockedColumn(ACTIONS_COLUMN)}
+                    className="bg-card group-hover:bg-muted/50"
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={busy}
+                      aria-label={`Remove ${memberName(member)} from this meeting`}
+                      onClick={() => {
+                        setRemoveError(null);
+                        setRemoving(member);
+                      }}
+                    >
+                      <UserMinusIcon />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))
             )}
@@ -370,6 +439,31 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
             ? "Showing 1 member"
             : `Showing ${meeting.members.length} members`}
       </p>
+
+      <ConfirmModal
+        open={removing !== null}
+        onOpenChange={onRemoveOpenChange}
+        icon={<UserMinusIcon />}
+        title="Remove from meeting"
+        description="They will leave this meeting only."
+        confirmLabel={pendingRemove ? "Removing..." : "Remove"}
+        pending={pendingRemove}
+        onConfirm={() => void remove()}
+      >
+        <p>
+          You are about to remove{" "}
+          <span className="font-semibold text-foreground">
+            “{removing ? memberName(removing) : ""}”
+          </span>{" "}
+          from{" "}
+          <span className="font-semibold text-foreground">
+            “{meeting.name}”
+          </span>
+          . They will still be in the members directory and can be added to a
+          meeting again.
+        </p>
+        {removeError ? <p className="text-destructive">{removeError}</p> : null}
+      </ConfirmModal>
     </section>
   );
 }

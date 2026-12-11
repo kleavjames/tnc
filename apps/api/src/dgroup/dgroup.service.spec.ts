@@ -419,4 +419,46 @@ describe('DgroupService', () => {
       NotFoundException,
     );
   });
+
+  it('unassigns a member from a meeting', async () => {
+    const prisma = {
+      dgroupMeeting: { findUnique: vi.fn().mockResolvedValue(meeting) },
+      member: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    };
+
+    await expect(service(prisma).unassign('meet1', 'm2')).resolves.toEqual({
+      removed: true,
+    });
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: { id: 'm2', dgroupMeetingId: 'meet1' },
+      data: { dgroupMeetingId: null },
+    });
+  });
+
+  it('rejects an unassign when the meeting is missing', async () => {
+    const prisma = {
+      dgroupMeeting: { findUnique: vi.fn().mockResolvedValue(null) },
+      member: { updateMany: vi.fn() },
+    };
+
+    await expect(
+      service(prisma).unassign('missing', 'm2'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unassign when the member is not in that meeting', async () => {
+    const prisma = {
+      dgroupMeeting: { findUnique: vi.fn().mockResolvedValue(meeting) },
+      member: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    };
+
+    await expect(service(prisma).unassign('meet1', 'm2')).rejects.toThrow(
+      'This member is not in this meeting.',
+    );
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: { id: 'm2', dgroupMeetingId: 'meet1' },
+      data: { dgroupMeetingId: null },
+    });
+  });
 });

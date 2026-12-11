@@ -147,6 +147,19 @@ export class DgroupService {
     };
   }
 
+  /** Admin remove. Clears the meeting assignment and does not delete the member. */
+  async unassign(meetingId: string, memberId: string) {
+    await this.requireMeeting(meetingId);
+    const updated = await this.prisma.member.updateMany({
+      where: { id: memberId, dgroupMeetingId: meetingId },
+      data: { dgroupMeetingId: null },
+    });
+    if (updated.count !== 1) {
+      throw new NotFoundException('This member is not in this meeting.');
+    }
+    return { removed: true };
+  }
+
   async invite(meetingId: string, body: unknown) {
     const memberId = parseMemberId(body);
     const meeting = await this.requireMeeting(meetingId);
