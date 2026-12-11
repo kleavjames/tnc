@@ -57,8 +57,8 @@ export default async function MemberPage({
         </Button>
       </div>
 
-      <div className="flex max-w-5xl flex-col gap-10">
-        <header className="flex items-center gap-4">
+      <div className="flex flex-col gap-10">
+        <header className="flex max-w-5xl items-center gap-4">
           <Avatar className="size-14">
             <AvatarFallback className="text-lg font-medium">
               {initials(member)}
@@ -79,14 +79,17 @@ export default async function MemberPage({
           </div>
         </header>
 
-        <Tabs defaultValue={activeTab} className="gap-8">
-          <TabsList variant="line" className="gap-2">
+        <Tabs defaultValue={activeTab} className="min-w-0 gap-8">
+          <TabsList variant="line" className="max-w-5xl gap-2">
             <TabsTrigger value="personal">Personal Information</TabsTrigger>
             <TabsTrigger value="dgroup">Dgroup Meetings</TabsTrigger>
             <TabsTrigger value="glc">GLC Progress</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="personal" className="flex flex-col gap-10">
+          <TabsContent
+            value="personal"
+            className="flex max-w-5xl flex-col gap-10"
+          >
             <MemberPersonalTab
               member={member}
               branches={branches}
@@ -94,7 +97,7 @@ export default async function MemberPage({
             />
           </TabsContent>
 
-          <TabsContent value="dgroup">
+          <TabsContent value="dgroup" className="max-w-5xl">
             <DgroupMeetingsPanel
               leaderId={member.id}
               canCreate={member.isDgroupLeader}
@@ -102,7 +105,7 @@ export default async function MemberPage({
             />
           </TabsContent>
 
-          <TabsContent value="glc">
+          <TabsContent value="glc" className="max-w-5xl">
             <GlcMemberView memberId={member.id} progress={progress} />
           </TabsContent>
         </Tabs>

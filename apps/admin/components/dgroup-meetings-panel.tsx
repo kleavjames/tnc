@@ -1,25 +1,13 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@repo/ui/components/badge";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
 import { Input } from "@repo/ui/components/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@repo/ui/components/input-group";
 import { Label } from "@repo/ui/components/label";
 import {
   Table,
@@ -39,6 +27,7 @@ import {
   ModalTitle,
 } from "@repo/ui/components/modal";
 import type { DgroupAttendee, LeaderDgroupMeeting } from "@/lib/dgroup-types";
+import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
 
 const WEEKDAYS = [
@@ -50,6 +39,9 @@ const WEEKDAYS = [
   { value: "friday", label: "Fri" },
   { value: "saturday", label: "Sat" },
 ] as const;
+
+const MEMBER_COLUMN = "14rem";
+const ID_COLUMN = "11rem";
 
 export function DgroupMeetingsPanel({
   leaderId,
@@ -64,31 +56,27 @@ export function DgroupMeetingsPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-bold tracking-tight">Dgroup meetings</h2>
-          <p className="text-sm text-muted-foreground">
-            Each card is one meeting and the members who belong to it.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
         {canCreate ? (
           <Button type="button" onClick={() => setCreating(true)}>
             <PlusIcon />
             Create meeting
           </Button>
-        ) : null}
+        ) : (
+          <span />
+        )}
       </div>
 
       {meetings.length === 0 ? (
-        <p className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
           {canCreate
             ? "This leader has no dgroup meetings yet."
             : "No dgroup meetings."}
         </p>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-8">
           {meetings.map((meeting) => (
-            <DgroupMeetingCard key={meeting.id} meeting={meeting} />
+            <DgroupMeetingTable key={meeting.id} meeting={meeting} />
           ))}
         </div>
       )}
@@ -104,73 +92,285 @@ export function DgroupMeetingsPanel({
   );
 }
 
-function DgroupMeetingCard({ meeting }: { meeting: LeaderDgroupMeeting }) {
-  const days = meeting.days.map(labelize).join(", ");
-  const count = meeting.members.length;
+function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [results, setResults] = React.useState<DgroupAttendee[]>([]);
+  const [searching, setSearching] = React.useState(false);
+  const [addingId, setAddingId] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const requestId = React.useRef(0);
+
+  const schedule = [
+    meeting.days.map(labelize).join(", "),
+    formatTime(meeting.time),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const visibleMembers = React.useMemo(() => {
+    return meeting.members
+      .filter((member) => matchesName(member, query))
+      .slice()
+      .sort(byName);
+  }, [meeting.members, query]);
+
+  React.useEffect(() => {
+    const text = query.trim();
+    const id = requestId.current + 1;
+    requestId.current = id;
+    if (!text) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void fetch(
+        `/api/dgroup/available-members?search=${encodeURIComponent(text)}`,
+      )
+        .then(async (response) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          if (!response.ok) {
+            throw new Error(
+              await readError(response, "Could not search members."),
+            );
+          }
+          const body: unknown = await response.json();
+          setResults(parseResults(body));
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          setResults([]);
+          setError(
+            err instanceof Error ? err.message : "Could not search members.",
+          );
+        })
+        .finally(() => {
+          if (requestId.current === id) {
+            setSearching(false);
+          }
+        });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  async function add(member: DgroupAttendee) {
+    setAddingId(member.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(meeting.id)}/members`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ memberId: member.id }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not add this member."),
+        );
+      }
+      setQuery("");
+      setResults([]);
+      toast.success(`${memberName(member)} added to this meeting.`);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not add this member.",
+      );
+    } finally {
+      setAddingId(null);
+    }
+  }
+
+  const text = query.trim();
+  const showAddEmpty =
+    text.length > 0 && !searching && results.length === 0 && !error;
 
   return (
-    <Card>
-      <CardHeader className="border-b">
-        <CardTitle className="text-lg font-semibold">{meeting.name}</CardTitle>
-        <CardDescription>
-          {[days, formatTime(meeting.time)].filter(Boolean).join(" · ") ||
-            "Schedule not set"}
-        </CardDescription>
-        <CardAction>
-          <Badge variant="secondary">
-            {count === 1 ? "1 member" : `${count} members`}
-          </Badge>
-        </CardAction>
-        {meeting.description ? (
-          <p className="col-span-full pt-1 text-sm text-muted-foreground">
-            {meeting.description}
-          </p>
+    <section className="flex flex-col gap-3">
+      <div className="relative overflow-hidden rounded-md border bg-card">
+        {results.length > 0 || showAddEmpty || error ? (
+          <div className="absolute top-[6.65rem] right-0 left-0 z-40 border-b bg-card px-3 py-2 shadow-sm">
+            {error ? (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {searching ? (
+              <p className="text-sm text-muted-foreground">Searching...</p>
+            ) : null}
+            {showAddEmpty ? (
+              <p className="text-sm text-muted-foreground">
+                No available members match this search.
+              </p>
+            ) : null}
+            {results.length > 0 ? (
+              <ul className="flex flex-col gap-1">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  Add to meeting
+                </p>
+                {results.map((member) => (
+                  <li key={member.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
+                      disabled={addingId !== null}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void add(member)}
+                    >
+                      <span className="font-medium">{memberName(member)}</span>
+                      <span className="text-muted-foreground">
+                        {member.membershipId ?? "No ID yet"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         ) : null}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">Add a member</p>
-          <MemberSearch meetingId={meeting.id} />
-        </div>
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="font-bold text-muted-foreground">
-                  Name
-                </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
-                  Membership ID
-                </TableHead>
+
+        <Table className="border-separate border-spacing-0">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(`calc(${MEMBER_COLUMN} + ${ID_COLUMN})`)}
+                className="border-r border-b border-foreground bg-foreground text-background p-4"
+              >
+                <div className="flex flex-row items-center justify-between gap-1">
+                  <div>
+                    <span className="text-sm font-bold tracking-[0.16em] uppercase">
+                      {meeting.name}
+                    </span>
+                    {meeting.description ? (
+                      <p className="text-xs text-neutral-400">
+                        {meeting.description}
+                      </p>
+                    ) : null}
+                  </div>
+                  {schedule ? (
+                    <span className="mt-1 block text-xs font-normal tracking-normal text-background/75 normal-case">
+                      {schedule}
+                    </span>
+                  ) : null}
+                </div>
+              </TableHead>
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(`calc(${MEMBER_COLUMN} + ${ID_COLUMN})`)}
+                className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
+              >
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    disabled={addingId !== null}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Search names..."
+                    aria-label="Search members"
+                    className="bg-card pl-8"
+                  />
+                </div>
+              </TableHead>
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                style={lockedColumn(MEMBER_COLUMN)}
+                className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+              >
+                Member
+              </TableHead>
+              <TableHead
+                style={{
+                  ...lockedColumn(ID_COLUMN),
+                  left: MEMBER_COLUMN,
+                }}
+                className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+              >
+                Membership ID
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibleMembers.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={2}
+                  style={lockedColumn(`calc(${MEMBER_COLUMN} + ${ID_COLUMN})`)}
+                  className="sticky left-0 z-10 border-r bg-card py-8 text-center text-sm text-muted-foreground"
+                >
+                  {query.trim()
+                    ? "No members in this meeting match this search."
+                    : "No members in this meeting."}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {meeting.members.length === 0 ? (
-                <TableRow>
+            ) : (
+              visibleMembers.map((member) => (
+                <TableRow
+                  key={member.id}
+                  className="group hover:bg-transparent"
+                >
                   <TableCell
-                    colSpan={2}
-                    className="py-8 text-center text-sm text-muted-foreground"
+                    style={lockedColumn(MEMBER_COLUMN)}
+                    className="sticky left-0 z-10 bg-card whitespace-normal group-hover:bg-muted/50"
                   >
-                    No members in this meeting.
+                    <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                      <Avatar>
+                        <AvatarFallback className={memberAvatarTone(member.id)}>
+                          {memberInitials(member)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/members/${member.id}`}
+                          title={memberName(member)}
+                          className="block font-semibold hover:underline"
+                        >
+                          {memberName(member)}
+                        </Link>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell
+                    style={{
+                      ...lockedColumn(ID_COLUMN),
+                      left: MEMBER_COLUMN,
+                    }}
+                    className="sticky z-10 border-r bg-card font-medium group-hover:bg-muted/50"
+                  >
+                    {member.membershipId ?? "—"}
                   </TableCell>
                 </TableRow>
-              ) : (
-                meeting.members.map((member) => (
-                  <TableRow key={member.id}>
-                    <TableCell className="font-semibold">
-                      {memberName(member)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {member.membershipId ?? "—"}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <p className="text-sm text-muted-foreground">
+        {query.trim()
+          ? `Showing ${visibleMembers.length} of ${meeting.members.length} members`
+          : meeting.members.length === 1
+            ? "Showing 1 member"
+            : `Showing ${meeting.members.length} members`}
+      </p>
+    </section>
   );
 }
 
@@ -358,145 +558,26 @@ function CreateMeetingDialog({
   );
 }
 
-function MemberSearch({ meetingId }: { meetingId: string }) {
-  const router = useRouter();
-  const [query, setQuery] = React.useState("");
-  const [results, setResults] = React.useState<DgroupAttendee[]>([]);
-  const [searching, setSearching] = React.useState(false);
-  const [addingId, setAddingId] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const requestId = React.useRef(0);
+function lockedColumn(width: string): React.CSSProperties {
+  return { width, minWidth: width, maxWidth: width };
+}
 
-  React.useEffect(() => {
-    const text = query.trim();
-    const id = requestId.current + 1;
-    requestId.current = id;
-    if (!text) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      void fetch(
-        `/api/dgroup/available-members?search=${encodeURIComponent(text)}`,
-      )
-        .then(async (response) => {
-          if (requestId.current !== id) {
-            return;
-          }
-          if (!response.ok) {
-            throw new Error(
-              await readError(response, "Could not search members."),
-            );
-          }
-          const body: unknown = await response.json();
-          setResults(parseResults(body));
-          setError(null);
-        })
-        .catch((err: unknown) => {
-          if (requestId.current !== id) {
-            return;
-          }
-          setResults([]);
-          setError(
-            err instanceof Error ? err.message : "Could not search members.",
-          );
-        })
-        .finally(() => {
-          if (requestId.current === id) {
-            setSearching(false);
-          }
-        });
-    }, 300);
-
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
-  async function add(member: DgroupAttendee) {
-    setAddingId(member.id);
-    setError(null);
-    try {
-      const response = await fetch(
-        `/api/dgroup/meetings/${encodeURIComponent(meetingId)}/members`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ memberId: member.id }),
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          await readError(response, "Could not add this member."),
-        );
-      }
-      setQuery("");
-      setResults([]);
-      toast.success(`${memberName(member)} added to this meeting.`);
-      router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not add this member.",
-      );
-    } finally {
-      setAddingId(null);
-    }
+function matchesName(member: DgroupAttendee, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return true;
   }
-
-  const text = query.trim();
-  const showEmpty =
-    text.length > 0 && !searching && results.length === 0 && !error;
-
+  const name = memberName(member).toLowerCase();
   return (
-    <div className="flex max-w-md flex-col gap-2">
-      <InputGroup>
-        <InputGroupInput
-          value={query}
-          disabled={addingId !== null}
-          placeholder="Search members who are not in a dgroup..."
-          aria-label="Search members to add"
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setError(null);
-          }}
-        />
-        <InputGroupAddon>
-          <SearchIcon />
-        </InputGroupAddon>
-      </InputGroup>
-      {error ? (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {searching ? (
-        <p className="text-sm text-muted-foreground">Searching...</p>
-      ) : null}
-      {showEmpty ? (
-        <p className="text-sm text-muted-foreground">No members found.</p>
-      ) : null}
-      {results.length > 0 ? (
-        <ul className="overflow-hidden rounded-lg border">
-          {results.map((member) => (
-            <li key={member.id} className="border-b last:border-b-0">
-              <button
-                type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
-                disabled={addingId !== null}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => void add(member)}
-              >
-                <span className="font-medium">{memberName(member)}</span>
-                <span className="text-muted-foreground">
-                  {member.membershipId ?? "—"}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+    name.includes(normalized) ||
+    (member.membershipId?.toLowerCase().includes(normalized) ?? false)
+  );
+}
+
+function byName(a: DgroupAttendee, b: DgroupAttendee): number {
+  return (
+    a.lastName.localeCompare(b.lastName) ||
+    a.firstName.localeCompare(b.firstName)
   );
 }
 
