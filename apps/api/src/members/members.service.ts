@@ -55,7 +55,11 @@ export class MembersService {
     private readonly telnyx: TelnyxService,
   ) {}
 
-  async list(query: { status?: unknown; branchId?: unknown; search?: unknown }) {
+  async list(query: {
+    status?: unknown;
+    branchId?: unknown;
+    search?: unknown;
+  }) {
     const filters = parseMemberFilters(query);
     const where: Prisma.MemberWhereInput = {};
     if (filters.status) {
@@ -65,7 +69,10 @@ export class MembersService {
       where.branchId = filters.branchId;
     }
     if (filters.search) {
-      const contains = { contains: filters.search, mode: 'insensitive' } as const;
+      const contains = {
+        contains: filters.search,
+        mode: 'insensitive',
+      } as const;
       where.OR = [
         { firstName: contains },
         { lastName: contains },
@@ -123,16 +130,7 @@ export class MembersService {
     if (data.branchId) {
       await this.requireBranch(data.branchId);
     }
-    if (data.dgroupMeetingId) {
-      await this.requireDgroupMeeting(data.dgroupMeetingId);
-    }
-    const {
-      dgroupMeetingId,
-      preTrueLife,
-      trueLife,
-      baptism,
-      ...profile
-    } = data;
+    const { preTrueLife, trueLife, baptism, ...profile } = data;
     const update: Prisma.MemberUpdateInput = { ...profile };
     if (preTrueLife !== undefined) {
       update.preTrueLife = preTrueLife;
@@ -142,12 +140,6 @@ export class MembersService {
     }
     if (baptism !== undefined) {
       update.baptism = baptism;
-    }
-    if (dgroupMeetingId !== undefined) {
-      update.dgroupMeeting =
-        dgroupMeetingId === null
-          ? { disconnect: true }
-          : { connect: { id: dgroupMeetingId } };
     }
     try {
       const member = await this.prisma.member.update({
@@ -263,23 +255,6 @@ export class MembersService {
     if (!branch) {
       throw new BadRequestException('branchId is invalid');
     }
-  }
-
-  private async requireDgroupMeeting(id: string) {
-    const meeting = await this.prisma.dgroupMeeting.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-    if (!meeting) {
-      throw new BadRequestException('dgroupMeetingId is invalid');
-    }
-  }
-
-  listDgroupMeetings() {
-    return this.prisma.dgroupMeeting.findMany({
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, days: true, time: true },
-    });
   }
 }
 

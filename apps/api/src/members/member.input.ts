@@ -34,7 +34,6 @@ export type MemberUpdate = Partial<
     preTrueLife: boolean;
     trueLife: boolean;
     baptism: boolean;
-    dgroupMeetingId: string | null;
   }
 >;
 
@@ -109,7 +108,11 @@ export function parseMemberUpdate(body: unknown): MemberUpdate {
     update.gender = oneOf(record.gender, GENDERS, 'gender');
   }
   if ('civilStatus' in record) {
-    update.civilStatus = oneOf(record.civilStatus, CIVIL_STATUSES, 'civilStatus');
+    update.civilStatus = oneOf(
+      record.civilStatus,
+      CIVIL_STATUSES,
+      'civilStatus',
+    );
   }
   if ('branchId' in record) {
     update.branchId = requiredText(record.branchId, 'branchId');
@@ -128,9 +131,6 @@ export function parseMemberUpdate(body: unknown): MemberUpdate {
   }
   if ('baptism' in record) {
     update.baptism = requiredBoolean(record.baptism, 'baptism');
-  }
-  if ('dgroupMeetingId' in record) {
-    update.dgroupMeetingId = optionalId(record.dgroupMeetingId, 'dgroupMeetingId');
   }
 
   if (Object.keys(update).length === 0) {
@@ -203,16 +203,6 @@ function requiredBoolean(value: unknown, field: string): boolean {
     throw new BadRequestException(`${field} must be true or false`);
   }
   return value;
-}
-
-function optionalId(value: unknown, field: string): string | null {
-  if (value === null || value === '') {
-    return null;
-  }
-  if (typeof value !== 'string' || !value.trim()) {
-    throw new BadRequestException(`${field} is invalid`);
-  }
-  return value.trim();
 }
 
 function birthdate(value: unknown): Date {

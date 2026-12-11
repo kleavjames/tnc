@@ -1,18 +1,345 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { DgroupService } from './dgroup.service.js';
 
+function service(prisma: object) {
+  return new DgroupService(prisma as never);
+}
+
+function withTransaction<T extends object>(prisma: T) {
+  return {
+    ...prisma,
+    $transaction: (callback: (tx: T) => Promise<unknown>) => callback(prisma),
+  };
+}
+
+const availableMember = {
+  id: 'm2',
+  firstName: 'Ana',
+  lastName: 'Cruz',
+  membershipId: 'TNC-00002-26',
+  status: 'approved' as const,
+  dgroupMeetingId: null,
+  dgroupMeetings: [],
+  dgroupInvitations: [],
+};
+
+const meeting = { id: 'meet1', leaderId: 'leader' };
+
+function assignPrisma(
+  member: object | null = availableMember,
+  foundMeeting: object | null = meeting,
+) {
+  return {
+    dgroupMeeting: { findUnique: vi.fn().mockResolvedValue(foundMeeting) },
+    member: {
+      findUnique: vi.fn().mockResolvedValue(member),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    dgroupInvitation: { create: vi.fn() },
+  };
+}
+
 describe('DgroupService', () => {
-  let service: DgroupService;
+  it('lists meetings by name when no leader is given', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).listMeetings('  ');
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [DgroupService],
-    }).compile();
-
-    service = module.get<DgroupService>(DgroupService);
+    expect(findMany).toHaveBeenCalledWith({
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, days: true, time: true },
+    });
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('lists the meetings one leader runs, with attendees', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).listMeetings(' leader ');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { leaderId: 'leader' },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        days: true,
+        time: true,
+        members: {
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            membershipId: true,
+          },
+        },
+      },
+    });
+  });
+
+  it('returns no search results until there is a query', async () => {
+    const findMany = vi.fn();
+    const dgroup = service({ member: { findMany } });
+
+    await expect(dgroup.availableMembers('')).resolves.toEqual([]);
+    await expect(dgroup.availableMembers('   ')).resolves.toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('searches approved members who are not in a dgroup and have no pending invite', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ member: { findMany } }).availableMembers(' ana ');
+
+    const match = { contains: 'ana', mode: 'insensitive' };
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        status: 'approved',
+        dgroupMeetingId: null,
+        dgroupMeetings: { none: {} },
+        dgroupInvitations: { none: { status: 'pending' } },
+        OR: [
+          { firstName: match },
+          { lastName: match },
+          { email: match },
+          { mobileNumber: match },
+          { membershipId: match },
+        ],
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 8,
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        membershipId: true,
+      },
+    });
+  });
+
+  it('assigns a free member without creating an invitation', async () => {
+    const prisma = assignPrisma();
+    const result = await service(prisma).assign('meet1', { memberId: ' m2 ' });
+
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'm2',
+        status: 'approved',
+        dgroupMeetingId: null,
+        dgroupMeetings: { none: {} },
+        dgroupInvitations: { none: { status: 'pending' } },
+      },
+      data: { dgroupMeetingId: 'meet1' },
+    });
+    expect(prisma.dgroupInvitation.create).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      id: 'm2',
+      firstName: 'Ana',
+      lastName: 'Cruz',
+      membershipId: 'TNC-00002-26',
+    });
+  });
+
+  it('rejects an assign when the meeting is missing', async () => {
+    const prisma = assignPrisma(availableMember, null);
+    await expect(
+      service(prisma).assign('missing', { memberId: 'm2' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects an assign when the member is missing', async () => {
+    const prisma = assignPrisma(null);
+    await expect(
+      service(prisma).assign('meet1', { memberId: 'm2' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the meeting leader', { ...availableMember, id: 'leader' }, 'leader'],
+    ['not approved', { ...availableMember, status: 'pending' }, 'approved'],
+    [
+      'already attending',
+      { ...availableMember, dgroupMeetingId: 'other' },
+      'belongs',
+    ],
+    [
+      'already leading',
+      { ...availableMember, dgroupMeetings: [{ id: 'led' }] },
+      'belongs',
+    ],
+    [
+      'already invited',
+      { ...availableMember, dgroupInvitations: [{ id: 'inv' }] },
+      'pending',
+    ],
+  ])(
+    'rejects an assign when the member is %s',
+    async (_label, member, message) => {
+      const prisma = assignPrisma(member);
+      await expect(
+        service(prisma).assign('meet1', { memberId: 'm2' }),
+      ).rejects.toThrow(message);
+      expect(prisma.member.updateMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects an assign that loses a race', async () => {
+    const prisma = assignPrisma();
+    prisma.member.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service(prisma).assign('meet1', { memberId: 'm2' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('creates a pending invitation without assigning the meeting', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'inv1',
+      meetingId: 'meet1',
+      memberId: 'm2',
+      status: 'pending',
+    });
+    const prisma = assignPrisma();
+    prisma.dgroupInvitation.create = create;
+    const result = await service(prisma).invite('meet1', { memberId: 'm2' });
+
+    expect(create).toHaveBeenCalledWith({
+      data: { meetingId: 'meet1', memberId: 'm2', status: 'pending' },
+      select: { id: true, meetingId: true, memberId: true, status: true },
+    });
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+    expect(result.status).toBe('pending');
+  });
+
+  it('turns a second pending invite into a conflict', async () => {
+    const prisma = assignPrisma();
+    prisma.dgroupInvitation.create = vi
+      .fn()
+      .mockRejectedValue({ code: 'P2002' });
+    await expect(
+      service(prisma).invite('meet1', { memberId: 'm2' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts a pending invitation and assigns the meeting', async () => {
+    const prisma = withTransaction({
+      dgroupInvitation: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'inv1',
+          meetingId: 'meet1',
+          memberId: 'm2',
+          status: 'pending',
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      member: {
+        findUnique: vi.fn().mockResolvedValue({ dgroupMeetingId: null }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    });
+
+    const result = await service(prisma).accept('inv1');
+
+    expect(prisma.dgroupInvitation.updateMany).toHaveBeenCalledWith({
+      where: { id: 'inv1', status: 'pending' },
+      data: { status: 'accepted' },
+    });
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: { id: 'm2', dgroupMeetingId: null },
+      data: { dgroupMeetingId: 'meet1' },
+    });
+    expect(result).toEqual({
+      id: 'inv1',
+      meetingId: 'meet1',
+      memberId: 'm2',
+      status: 'accepted',
+    });
+  });
+
+  it('does not accept an invitation for a member who was assigned already', async () => {
+    const prisma = withTransaction({
+      dgroupInvitation: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'inv1',
+          meetingId: 'meet1',
+          memberId: 'm2',
+          status: 'pending',
+        }),
+        updateMany: vi.fn(),
+      },
+      member: {
+        findUnique: vi.fn().mockResolvedValue({ dgroupMeetingId: 'other' }),
+        updateMany: vi.fn(),
+      },
+    });
+
+    await expect(service(prisma).accept('inv1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.dgroupInvitation.updateMany).not.toHaveBeenCalled();
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects a pending invitation without assigning a meeting', async () => {
+    const prisma = withTransaction({
+      dgroupInvitation: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'inv1',
+          meetingId: 'meet1',
+          memberId: 'm2',
+          status: 'pending',
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      member: { updateMany: vi.fn() },
+    });
+
+    const result = await service(prisma).reject('inv1');
+
+    expect(prisma.dgroupInvitation.updateMany).toHaveBeenCalledWith({
+      where: { id: 'inv1', status: 'pending' },
+      data: { status: 'rejected' },
+    });
+    expect(prisma.member.updateMany).not.toHaveBeenCalled();
+    expect(result.status).toBe('rejected');
+  });
+
+  it('leaves a closed invitation unchanged', async () => {
+    const prisma = withTransaction({
+      dgroupInvitation: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'inv1',
+          meetingId: 'meet1',
+          memberId: 'm2',
+          status: 'rejected',
+        }),
+        updateMany: vi.fn(),
+      },
+    });
+    const dgroup = service(prisma);
+
+    await expect(dgroup.accept('inv1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await expect(dgroup.reject('inv1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.dgroupInvitation.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('returns not found for an unknown invitation', async () => {
+    const prisma = withTransaction({
+      dgroupInvitation: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+    });
+    const dgroup = service(prisma);
+
+    await expect(dgroup.accept('missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(dgroup.reject('missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

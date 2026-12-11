@@ -177,14 +177,38 @@ model DgroupMeeting {
   description String   @default("")
   days        Weekday[]
   time        String
-  leaderId    String
-  leader      Member   @relation("LedMeetings", fields: [leaderId], references: [id], onDelete: Cascade)
-  members     Member[] @relation("AttendsMeeting")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  leaderId     String
+  leader       Member              @relation("LedMeetings", fields: [leaderId], references: [id], onDelete: Cascade)
+  members      Member[]            @relation("AttendsMeeting")
+  invitations  DgroupInvitation[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
   @@index([leaderId])
   @@map("dgroup_meetings")
+}
+
+enum DgroupInvitationStatus {
+  pending
+  accepted
+  rejected
+}
+
+/// An ask to join one meeting. Accepted and rejected rows stay as history.
+/// One pending row per member is enforced by a partial unique index in SQL.
+model DgroupInvitation {
+  id        String                 @id @default(cuid())
+  meetingId String
+  meeting   DgroupMeeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member                 @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  status    DgroupInvitationStatus @default(pending)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  @@index([meetingId])
+  @@index([memberId])
+  @@map("dgroup_invitations")
 }
 
 /// One GLC level, such as GLC 1 Edify. Books and sessions are the shared curriculum.
@@ -285,7 +309,8 @@ model Member {
   dgroupMeetingId String?
   dgroupMeeting   DgroupMeeting?  @relation("AttendsMeeting", fields: [dgroupMeetingId], references: [id], onDelete: SetNull)
   /// Meetings this member leads.
-  dgroupMeetings  DgroupMeeting[] @relation("LedMeetings")
+  dgroupMeetings    DgroupMeeting[]    @relation("LedMeetings")
+  dgroupInvitations DgroupInvitation[]
   /// Present only after the member decides to attend GLC.
   glcProgress     GlcProgress?
   createdAt       DateTime        @default(now())

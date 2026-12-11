@@ -1,34 +1,47 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard } from '../auth/auth.guard.js';
 import { DgroupService } from './dgroup.service.js';
-import { CreateDgroupDto } from './dto/create-dgroup.dto.js';
-import { UpdateDgroupDto } from './dto/update-dgroup.dto.js';
 
 @Controller('dgroup')
+@UseGuards(AuthGuard)
 export class DgroupController {
-  constructor(private readonly dgroupService: DgroupService) {}
+  constructor(private readonly dgroup: DgroupService) {}
 
-  @Post()
-  create(@Body() createDgroupDto: CreateDgroupDto) {
-    return this.dgroupService.create(createDgroupDto);
+  @Get('meetings')
+  listMeetings(@Query('leaderId') leaderId?: string) {
+    return this.dgroup.listMeetings(leaderId);
   }
 
-  @Get()
-  findAll() {
-    return this.dgroupService.findAll();
+  @Get('available-members')
+  availableMembers(@Query('search') search?: string) {
+    return this.dgroup.availableMembers(search);
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.dgroupService.findOne(+id);
+  @Post('meetings/:meetingId/members')
+  assign(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.assign(meetingId, body);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateDgroupDto: UpdateDgroupDto) {
-    return this.dgroupService.update(+id, updateDgroupDto);
+  @Post('meetings/:meetingId/invitations')
+  invite(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.invite(meetingId, body);
   }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.dgroupService.remove(+id);
+  @Post('invitations/:invitationId/accept')
+  accept(@Param('invitationId') invitationId: string) {
+    return this.dgroup.accept(invitationId);
+  }
+
+  @Post('invitations/:invitationId/reject')
+  reject(@Param('invitationId') invitationId: string) {
+    return this.dgroup.reject(invitationId);
   }
 }
