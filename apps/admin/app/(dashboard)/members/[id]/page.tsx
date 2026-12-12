@@ -32,7 +32,6 @@ export default async function MemberPage({
 }) {
   const { id } = await params;
   const { tab, edit } = await searchParams;
-  const activeTab = tab === "dgroup" || tab === "glc" ? tab : "personal";
   const [member, branches, progress, meetings] = await Promise.all([
     getMember(id),
     listChurchBranches(),
@@ -44,6 +43,9 @@ export default async function MemberPage({
   }
 
   const pending = member.status === "pending";
+  const notAMember = member.status === "none";
+  const activeTab =
+    tab === "dgroup" || (tab === "glc" && !notAMember) ? tab : "personal";
 
   return (
     <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
@@ -86,7 +88,9 @@ export default async function MemberPage({
           <TabsList variant="line" className="max-w-5xl gap-2">
             <TabsTrigger value="personal">Personal Information</TabsTrigger>
             <TabsTrigger value="dgroup">Dgroup Meetings</TabsTrigger>
-            <TabsTrigger value="glc">GLC Progress</TabsTrigger>
+            {notAMember ? null : (
+              <TabsTrigger value="glc">GLC Progress</TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent
@@ -108,9 +112,11 @@ export default async function MemberPage({
             />
           </TabsContent>
 
-          <TabsContent value="glc" className="max-w-5xl">
-            <GlcMemberView memberId={member.id} progress={progress} />
-          </TabsContent>
+          {notAMember ? null : (
+            <TabsContent value="glc" className="max-w-5xl">
+              <GlcMemberView memberId={member.id} progress={progress} />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>
