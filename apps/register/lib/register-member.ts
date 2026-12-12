@@ -13,6 +13,7 @@ export type RegisterMemberInput = {
   civilStatus: string;
   branchId: string;
   isDgroupLeader: boolean;
+  membershipType: "member" | "dgroup";
   dgroupMeetings?: {
     name: string;
     description: string;

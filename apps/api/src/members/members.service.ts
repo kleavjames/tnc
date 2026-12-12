@@ -31,6 +31,7 @@ const memberSelect = {
   preTrueLife: true,
   trueLife: true,
   baptism: true,
+  membershipType: true,
   status: true,
   createdAt: true,
   branch: { select: { id: true, name: true, branch: true } },

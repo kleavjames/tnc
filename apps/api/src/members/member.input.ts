@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 const GENDERS = ['male', 'female'] as const;
 const CIVIL_STATUSES = ['single', 'married', 'widowed', 'separated'] as const;
+const MEMBERSHIP_TYPES = ['member', 'dgroup'] as const;
 const WEEKDAYS = [
   'sunday',
   'monday',
@@ -14,6 +15,7 @@ const WEEKDAYS = [
 
 type Gender = (typeof GENDERS)[number];
 type CivilStatus = (typeof CIVIL_STATUSES)[number];
+type MembershipType = (typeof MEMBERSHIP_TYPES)[number];
 type Weekday = (typeof WEEKDAYS)[number];
 
 export type MemberProfile = {
@@ -27,6 +29,7 @@ export type MemberProfile = {
   civilStatus: CivilStatus;
   branchId: string;
   isDgroupLeader: boolean;
+  membershipType: MembershipType;
 };
 
 export type MemberUpdate = Partial<
@@ -69,6 +72,10 @@ export function parseMemberCreate(body: unknown): MemberCreate {
     civilStatus: oneOf(record.civilStatus, CIVIL_STATUSES, 'civilStatus'),
     branchId: requiredText(record.branchId, 'branchId'),
     isDgroupLeader: optionalBoolean(record.isDgroupLeader, 'isDgroupLeader'),
+    membershipType:
+      record.membershipType === undefined
+        ? 'member'
+        : oneOf(record.membershipType, MEMBERSHIP_TYPES, 'membershipType'),
   };
 
   const dgroupMeetings = meetings(record.dgroupMeetings);
