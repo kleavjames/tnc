@@ -21,17 +21,15 @@ export class MembersController {
     return this.members.create(body);
   }
 
-  @Get('dgroup-meetings')
-  @UseGuards(AuthGuard)
-  listDgroupMeetings() {
-    return this.members.listDgroupMeetings();
-  }
-
   @Get()
   @UseGuards(AuthGuard)
   list(
     @Query()
-    query: { status?: unknown; branchId?: unknown; search?: unknown },
+    query: {
+      status?: unknown;
+      branchId?: unknown;
+      search?: unknown;
+    },
   ) {
     return this.members.list(query);
   }

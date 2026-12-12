@@ -30,8 +30,19 @@ describe('parseMemberCreate', () => {
       civilStatus: 'married',
       branchId: 'b1',
       isDgroupLeader: false,
+      membershipType: 'member',
       dgroupMeetings: [],
     });
+  });
+
+  it('defaults membershipType to member when omitted', () => {
+    expect(parseMemberCreate(valid).membershipType).toBe('member');
+  });
+
+  it('accepts membershipType dgroup', () => {
+    expect(
+      parseMemberCreate({ ...valid, membershipType: 'dgroup' }).membershipType,
+    ).toBe('dgroup');
   });
 
   it.each([
@@ -43,6 +54,7 @@ describe('parseMemberCreate', () => {
     ['an impossible birthdate', { birthdate: '2026-02-31' }],
     ['a future birthdate', { birthdate: '2999-01-01' }],
     ['a missing branch', { branchId: '' }],
+    ['a bad membership type', { membershipType: 'guest' }],
   ])('rejects %s', (_label, patch) => {
     expect(() => parseMemberCreate({ ...valid, ...patch })).toThrow(
       BadRequestException,

@@ -2,10 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { TelnyxService } from '../telnyx/telnyx.service.js';
 import {
   parseMemberCreate,
   parseMemberFilters,
@@ -29,6 +31,7 @@ const memberSelect = {
   preTrueLife: true,
   trueLife: true,
   baptism: true,
+  membershipType: true,
   status: true,
   createdAt: true,
   branch: { select: { id: true, name: true, branch: true } },
@@ -46,9 +49,18 @@ type MemberRow = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(MembersService.name);
 
-  async list(query: { status?: unknown; branchId?: unknown; search?: unknown }) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly telnyx: TelnyxService,
+  ) {}
+
+  async list(query: {
+    status?: unknown;
+    branchId?: unknown;
+    search?: unknown;
+  }) {
     const filters = parseMemberFilters(query);
     const where: Prisma.MemberWhereInput = {};
     if (filters.status) {
@@ -58,7 +70,10 @@ export class MembersService {
       where.branchId = filters.branchId;
     }
     if (filters.search) {
-      const contains = { contains: filters.search, mode: 'insensitive' } as const;
+      const contains = {
+        contains: filters.search,
+        mode: 'insensitive',
+      } as const;
       where.OR = [
         { firstName: contains },
         { lastName: contains },
@@ -87,7 +102,7 @@ export class MembersService {
     return toMember(member);
   }
 
-  /** Public registration. New members are always pending. */
+  /** Public registration. Membership form → pending; dgroup form → none. */
   async create(body: unknown) {
     const { dgroupMeetings, ...profile } = parseMemberCreate(body);
     await this.requireBranch(profile.branchId);
@@ -101,7 +116,7 @@ export class MembersService {
     const member = await this.prisma.member.create({
       data: {
         ...profile,
-        status: 'pending',
+        status: profile.membershipType === 'dgroup' ? 'none' : 'pending',
         roles: role ? { connect: { id: role.id } } : undefined,
         dgroupMeetings:
           dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
@@ -116,16 +131,7 @@ export class MembersService {
     if (data.branchId) {
       await this.requireBranch(data.branchId);
     }
-    if (data.dgroupMeetingId) {
-      await this.requireDgroupMeeting(data.dgroupMeetingId);
-    }
-    const {
-      dgroupMeetingId,
-      preTrueLife,
-      trueLife,
-      baptism,
-      ...profile
-    } = data;
+    const { preTrueLife, trueLife, baptism, ...profile } = data;
     const update: Prisma.MemberUpdateInput = { ...profile };
     if (preTrueLife !== undefined) {
       update.preTrueLife = preTrueLife;
@@ -135,12 +141,6 @@ export class MembersService {
     }
     if (baptism !== undefined) {
       update.baptism = baptism;
-    }
-    if (dgroupMeetingId !== undefined) {
-      update.dgroupMeeting =
-        dgroupMeetingId === null
-          ? { disconnect: true }
-          : { connect: { id: dgroupMeetingId } };
     }
     try {
       const member = await this.prisma.member.update({
@@ -156,10 +156,10 @@ export class MembersService {
 
   async approve(id: string) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const approved = await this.prisma.$transaction(async (tx) => {
         const current = await tx.member.findUnique({
           where: { id },
-          select: { membershipId: true },
+          select: { membershipId: true, status: true },
         });
         if (!current) {
           throw new NotFoundException('Member not found');
@@ -182,8 +182,16 @@ export class MembersService {
           data,
           select: memberSelect,
         });
-        return toMember(member);
+        return {
+          member: toMember(member),
+          alreadyApproved: current.status === 'approved',
+        };
       });
+
+      if (!approved.alreadyApproved) {
+        await this.notifyApproved(approved.member);
+      }
+      return approved.member;
     } catch (error) {
       throw mapMissing(error, 'Member not found');
     }
@@ -205,6 +213,24 @@ export class MembersService {
       throw mapMissing(error, 'Member not found');
     }
     return { deleted: true as const };
+  }
+
+  private async notifyApproved(member: {
+    mobileNumber: string;
+    membershipId: string | null;
+  }) {
+    if (!member.membershipId) {
+      return;
+    }
+    const text = `Your TNC membership is approved. Your membership ID is ${member.membershipId}.`;
+    try {
+      await this.telnyx.sendSms(member.mobileNumber, text);
+    } catch (error) {
+      this.logger.error(
+        `Failed to text approval for ${member.membershipId}`,
+        error,
+      );
+    }
   }
 
   private async requireUniqueName(firstName: string, lastName: string) {
@@ -230,23 +256,6 @@ export class MembersService {
     if (!branch) {
       throw new BadRequestException('branchId is invalid');
     }
-  }
-
-  private async requireDgroupMeeting(id: string) {
-    const meeting = await this.prisma.dgroupMeeting.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-    if (!meeting) {
-      throw new BadRequestException('dgroupMeetingId is invalid');
-    }
-  }
-
-  listDgroupMeetings() {
-    return this.prisma.dgroupMeeting.findMany({
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, days: true, time: true },
-    });
   }
 }
 

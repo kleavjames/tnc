@@ -44,7 +44,7 @@ import {
   TableRow,
 } from "@repo/ui/components/table";
 import { ChoiceGroup } from "@repo/ui/choice-group";
-import { branchLabel, memberName } from "../lib/member-display";
+import { branchLabel, labelize, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
 
 const ALL = "all";
@@ -69,6 +69,12 @@ const CIVIL_STATUSES = [
   { value: "separated", label: "Separated" },
 ] as const;
 
+const MEMBERSHIP_TYPES = [
+  { value: ALL, label: "All" },
+  { value: "members", label: "Members" },
+  { value: "none", label: "None" },
+] as const;
+
 const PAGE_SIZES = [25, 50, 75, 100] as const;
 
 type PageSize = (typeof PAGE_SIZES)[number];
@@ -89,10 +95,12 @@ export function MembersView({
     React.useState<(typeof DGROUP_LEADERS)[number]["value"]>(ALL);
   const [civilStatus, setCivilStatus] =
     React.useState<(typeof CIVIL_STATUSES)[number]["value"]>(ALL);
+  const [membership, setMembership] =
+    React.useState<(typeof MEMBERSHIP_TYPES)[number]["value"]>(ALL);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState<PageSize>(25);
   const branches = churchBranches(members);
-  const filters = { branchId, gender, dgroupLeader, civilStatus };
+  const filters = { branchId, gender, dgroupLeader, civilStatus, membership };
   const visibleMembers = filterMembers(members, query, filters);
   const filtersActive = Object.values(filters).some((value) => value !== ALL);
   const pageCount = Math.max(1, Math.ceil(visibleMembers.length / pageSize));
@@ -157,6 +165,16 @@ export function MembersView({
               </InputGroup>
             </div>
             <div className="flex flex-wrap gap-x-10 gap-y-4">
+              <FilterGroup
+                id="member-membership-type"
+                label="Membership type"
+                value={membership}
+                options={MEMBERSHIP_TYPES}
+                onChange={(value) => {
+                  setMembership(value);
+                  setPage(1);
+                }}
+              />
               {branches.length > 0 ? (
                 <FilterGroup
                   id="member-branch"
@@ -252,9 +270,18 @@ export function MembersView({
                   }}
                 >
                   <TableCell className="font-medium">
-                    {member.membershipId}
+                    {member.membershipId ?? "—"}
                   </TableCell>
-                  <TableCell>{memberName(member)}</TableCell>
+                  <TableCell>
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {memberName(member)}
+                      {member.status === "none" ? (
+                        <Badge variant="tertiary">
+                          {labelize(member.status)}
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </TableCell>
                   <TableCell>{member.mobileNumber}</TableCell>
                   <TableCell>{member.email ?? "—"}</TableCell>
                   <TableCell>{branchLabel(member.branch)}</TableCell>
@@ -380,11 +407,13 @@ function MemberActions({ member }: { member: Member }) {
             >
               Delete
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => router.push(`/members/${member.id}?tab=glc`)}
-            >
-              GLC progress
-            </DropdownMenuItem>
+            {member.status === "none" ? null : (
+              <DropdownMenuItem
+                onClick={() => router.push(`/members/${member.id}?tab=glc`)}
+              >
+                GLC progress
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onClick={() => router.push(`/members/${member.id}?tab=dgroup`)}
             >
@@ -413,7 +442,9 @@ function MembersPagination({
           <PaginationPrevious
             href="#"
             aria-disabled={page === 1}
-            className={page === 1 ? "pointer-events-none opacity-50" : undefined}
+            className={
+              page === 1 ? "pointer-events-none opacity-50" : undefined
+            }
             onClick={(event) => {
               event.preventDefault();
               onPageChange(page - 1);
@@ -421,7 +452,9 @@ function MembersPagination({
           />
         </PaginationItem>
         {pageList(page, pageCount).map((item, index) => (
-          <PaginationItem key={item === "ellipsis" ? `ellipsis-${index}` : item}>
+          <PaginationItem
+            key={item === "ellipsis" ? `ellipsis-${index}` : item}
+          >
             {item === "ellipsis" ? (
               <PaginationEllipsis />
             ) : (
@@ -519,6 +552,7 @@ type MemberFilters = {
   gender: (typeof GENDERS)[number]["value"];
   dgroupLeader: (typeof DGROUP_LEADERS)[number]["value"];
   civilStatus: (typeof CIVIL_STATUSES)[number]["value"];
+  membership: (typeof MEMBERSHIP_TYPES)[number]["value"];
 };
 
 function filterMembers(
@@ -546,6 +580,12 @@ function filterMembers(
     ) {
       return false;
     }
+    if (filters.membership === "members" && member.status !== "approved") {
+      return false;
+    }
+    if (filters.membership === "none" && member.status !== "none") {
+      return false;
+    }
     if (!normalized) {
       return true;
     }
@@ -566,7 +606,7 @@ function emptyMembersMessage(
   filtersActive: boolean,
 ): string {
   if (memberCount === 0) {
-    return "No approved members yet.";
+    return "No people in the directory yet.";
   }
   if (query.trim() && !filtersActive) {
     return "No members match this search.";
