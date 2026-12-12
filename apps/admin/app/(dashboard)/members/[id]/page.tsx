@@ -74,7 +74,10 @@ export default async function MemberPage({
               </Badge>
             </div>
             <p className="text-muted-foreground">
-              {member.membershipId ?? "Pending registration"}
+              {member.membershipId ??
+                (member.status === "none"
+                  ? "Not a member"
+                  : "Pending registration")}
             </p>
           </div>
         </header>

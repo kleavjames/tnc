@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
-export type MemberStatus = "pending" | "approved" | "reject";
+export type MemberStatus = "none" | "pending" | "approved" | "reject";
 
 export type Member = {
   id: string;
@@ -38,7 +38,12 @@ export type Member = {
   }[];
 };
 
-const STATUSES = new Set<MemberStatus>(["pending", "approved", "reject"]);
+const STATUSES = new Set<MemberStatus>([
+  "none",
+  "pending",
+  "approved",
+  "reject",
+]);
 const GENDERS = new Set<Member["gender"]>(["male", "female"]);
 const CIVIL_STATUSES = new Set<Member["civilStatus"]>([
   "single",
@@ -48,7 +53,7 @@ const CIVIL_STATUSES = new Set<Member["civilStatus"]>([
 ]);
 
 export async function listMembers(
-  status: "pending" | "approved",
+  status: "none" | "pending" | "approved",
 ): Promise<Member[]> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) {
@@ -67,7 +72,7 @@ export async function listMembers(
     redirect("/api/auth/logout");
   }
   if (!response.ok) {
-    throw new Error("Could not load members.");
+    throw new Error(await membersError(response));
   }
 
   const body: unknown = await response.json();
@@ -175,6 +180,21 @@ function roleNames(value: unknown): string[] {
     const name = (item as { name?: unknown } | null)?.name;
     return typeof name === "string" ? [name] : [];
   });
+}
+
+async function membersError(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === "string") {
+      return `Could not load members: ${body.message}`;
+    }
+    if (Array.isArray(body.message)) {
+      return `Could not load members: ${body.message.join(", ")}`;
+    }
+  } catch {
+    // status only
+  }
+  return "Could not load members.";
 }
 
 function isStatus(value: unknown): value is MemberStatus {

@@ -25,13 +25,13 @@ const attendeeSelect = {
 const contains = (search: string) =>
   ({ contains: search, mode: 'insensitive' }) as const;
 
-/** Approved members who attend nothing, lead nothing, and have no pending invite. */
-function availableWhere(search?: string) {
-  const where = {
-    status: 'approved' as const,
+/** Official or dgroup-only people who attend nothing, lead nothing, and have no pending invite. */
+function availableWhere(search?: string): Prisma.MemberWhereInput {
+  const where: Prisma.MemberWhereInput = {
+    status: { in: ['approved', 'none'] },
     dgroupMeetingId: null,
     dgroupMeetings: { none: {} },
-    dgroupInvitations: { none: { status: 'pending' as const } },
+    dgroupInvitations: { none: { status: 'pending' } },
   };
   if (!search) {
     return where;
@@ -268,9 +268,9 @@ export class DgroupService {
         'The leader is already part of this meeting.',
       );
     }
-    if (member.status !== 'approved') {
+    if (member.status !== 'approved' && member.status !== 'none') {
       throw new ConflictException(
-        'Only an approved member can join a dgroup meeting.',
+        'Only an approved or dgroup-only member can join a dgroup meeting.',
       );
     }
     if (member.dgroupMeetingId || member.dgroupMeetings.length > 0) {

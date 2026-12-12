@@ -139,6 +139,7 @@ enum Weekday {
 }
 
 enum MemberStatus {
+  none
   pending
   approved
   reject
@@ -310,7 +311,7 @@ model Member {
   baptism         Boolean         @default(false)
   /// How they registered: general membership vs join-a-dgroup form.
   membershipType  MembershipType  @default(member)
-  /// Admin decision after registration. New members stay pending until an admin approves them.
+  /// Official membership state. `none` = not applying / not an official member (e.g. dgroup-only).
   status          MemberStatus    @default(pending)
   /// The meeting this member attends. Null until assigned.
   dgroupMeetingId String?

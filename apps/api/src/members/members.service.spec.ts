@@ -62,6 +62,28 @@ describe('MembersService', () => {
     });
   });
 
+  it('creates a dgroup registrant with status none', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'none',
+    });
+    const result = await service({
+      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+      role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+      member: { findFirst: vi.fn().mockResolvedValue(null), create },
+    }).create({ ...body, membershipType: 'dgroup' });
+
+    const { data } = create.mock.calls[0][0];
+    expect(data.status).toBe('none');
+    expect(data.membershipType).toBe('dgroup');
+    expect(result).toEqual({
+      id: 'm1',
+      membershipId: null,
+      status: 'none',
+    });
+  });
+
   it('creates the leader meetings with the member', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'm1' });
     await service({

@@ -102,7 +102,7 @@ export class MembersService {
     return toMember(member);
   }
 
-  /** Public registration. New members are always pending. */
+  /** Public registration. Membership form → pending; dgroup form → none. */
   async create(body: unknown) {
     const { dgroupMeetings, ...profile } = parseMemberCreate(body);
     await this.requireBranch(profile.branchId);
@@ -116,7 +116,7 @@ export class MembersService {
     const member = await this.prisma.member.create({
       data: {
         ...profile,
-        status: 'pending',
+        status: profile.membershipType === 'dgroup' ? 'none' : 'pending',
         roles: role ? { connect: { id: role.id } } : undefined,
         dgroupMeetings:
           dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
