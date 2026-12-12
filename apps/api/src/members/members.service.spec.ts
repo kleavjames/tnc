@@ -5,8 +5,11 @@ import {
 } from '@nestjs/common';
 import { MembersService } from './members.service.js';
 
-function service(prisma: object) {
-  return new MembersService(prisma as never);
+function service(
+  prisma: object,
+  telnyx: { sendSms: (...args: never[]) => unknown } = { sendSms: vi.fn() },
+) {
+  return new MembersService(prisma as never, telnyx as never);
 }
 
 function withTransaction<T extends object>(prisma: T) {
@@ -56,6 +59,28 @@ describe('MembersService', () => {
       id: 'm1',
       membershipId: null,
       status: 'pending',
+    });
+  });
+
+  it('creates a dgroup registrant with status none', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'none',
+    });
+    const result = await service({
+      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+      role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+      member: { findFirst: vi.fn().mockResolvedValue(null), create },
+    }).create({ ...body, membershipType: 'dgroup' });
+
+    const { data } = create.mock.calls[0][0];
+    expect(data.status).toBe('none');
+    expect(data.membershipType).toBe('dgroup');
+    expect(result).toEqual({
+      id: 'm1',
+      membershipId: null,
+      status: 'none',
     });
   });
 
@@ -116,18 +141,24 @@ describe('MembersService', () => {
     const update = vi.fn().mockResolvedValue({
       ...approvedRow,
       membershipId: 'TNC-00002-26',
+      mobileNumber: '09171234567',
     });
     const queryRaw = vi.fn().mockResolvedValue([
       { membershipId: 'TNC-00002-26' },
     ]);
+    const sendSms = vi.fn().mockResolvedValue({});
     const prisma = {
       member: {
-        findUnique: vi.fn().mockResolvedValue({ membershipId: null }),
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ membershipId: null, status: 'pending' }),
         update,
       },
       $queryRaw: queryRaw,
     };
-    const member = await service(withTransaction(prisma)).approve('m1');
+    const member = await service(withTransaction(prisma), { sendSms }).approve(
+      'm1',
+    );
 
     expect(queryRaw).toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
@@ -139,22 +170,33 @@ describe('MembersService', () => {
     expect(member.status).toBe('approved');
     expect(member.membershipId).toBe('TNC-00002-26');
     expect(member.birthdate).toBe('1994-06-12');
+    expect(sendSms).toHaveBeenCalledWith(
+      '09171234567',
+      'Your TNC membership is approved. Your membership ID is TNC-00002-26.',
+    );
   });
 
   it('approves a member without replacing an existing membership id', async () => {
     const update = vi.fn().mockResolvedValue({
       ...approvedRow,
       membershipId: 'TNC-00001-26',
+      mobileNumber: '09171234567',
     });
     const queryRaw = vi.fn();
+    const sendSms = vi.fn();
     const prisma = {
       member: {
-        findUnique: vi.fn().mockResolvedValue({ membershipId: 'TNC-00001-26' }),
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: 'TNC-00001-26',
+          status: 'pending',
+        }),
         update,
       },
       $queryRaw: queryRaw,
     };
-    const member = await service(withTransaction(prisma)).approve('m1');
+    const member = await service(withTransaction(prisma), { sendSms }).approve(
+      'm1',
+    );
 
     expect(queryRaw).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
@@ -164,15 +206,70 @@ describe('MembersService', () => {
       }),
     );
     expect(member.membershipId).toBe('TNC-00001-26');
+    expect(sendSms).toHaveBeenCalledWith(
+      '09171234567',
+      'Your TNC membership is approved. Your membership ID is TNC-00001-26.',
+    );
+  });
+
+  it('does not text a member who is already approved', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: 'TNC-00001-26',
+      mobileNumber: '09171234567',
+    });
+    const sendSms = vi.fn();
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: 'TNC-00001-26',
+          status: 'approved',
+        }),
+        update,
+      },
+      $queryRaw: vi.fn(),
+    };
+
+    await service(withTransaction(prisma), { sendSms }).approve('m1');
+
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it('returns the approved member when the approval text fails', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: 'TNC-00002-26',
+      mobileNumber: '09171234567',
+    });
+    const sendSms = vi.fn().mockRejectedValue(new Error('Telnyx down'));
+    const prisma = {
+      member: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ membershipId: null, status: 'pending' }),
+        update,
+      },
+      $queryRaw: vi.fn().mockResolvedValue([{ membershipId: 'TNC-00002-26' }]),
+    };
+
+    const member = await service(withTransaction(prisma), { sendSms }).approve(
+      'm1',
+    );
+
+    expect(member.membershipId).toBe('TNC-00002-26');
+    expect(member.status).toBe('approved');
   });
 
   it('deletes a rejected member', async () => {
     const deleteMember = vi.fn().mockResolvedValue({});
-    const result = await service({
-      member: { delete: deleteMember },
-    }).reject('m1');
+    const sendSms = vi.fn();
+    const result = await service(
+      { member: { delete: deleteMember } },
+      { sendSms },
+    ).reject('m1');
 
     expect(deleteMember).toHaveBeenCalledWith({ where: { id: 'm1' } });
+    expect(sendSms).not.toHaveBeenCalled();
     expect(result).toEqual({ deleted: true });
   });
 

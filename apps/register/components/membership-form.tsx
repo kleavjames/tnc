@@ -180,10 +180,13 @@ function firstErrorId(errors: Errors, meetings: Meeting[]): string | null {
 
 export function MembershipForm({
   branches,
+  membershipType = "member",
 }: {
   /** Null when the branches could not be loaded. */
   branches: ChurchBranch[] | null;
+  membershipType?: "member" | "dgroup";
 }) {
+  const isDgroupJoin = membershipType === "dgroup";
   const [values, setValues] = useState<FormValues>(emptyForm);
   const [errors, setErrors] = useState<Errors>({});
   const [submittedName, setSubmittedName] = useState<string | null>(null);
@@ -285,15 +288,17 @@ export function MembershipForm({
       gender: values.gender,
       civilStatus: values.civilStatus,
       branchId: values.branch,
-      isDgroupLeader: values.isDgroupLeader,
-      dgroupMeetings: values.isDgroupLeader
-        ? values.meetings.map(({ name, description, days, time }) => ({
-            name,
-            description,
-            days,
-            time,
-          }))
-        : undefined,
+      isDgroupLeader: isDgroupJoin ? false : values.isDgroupLeader,
+      membershipType,
+      dgroupMeetings:
+        !isDgroupJoin && values.isDgroupLeader
+          ? values.meetings.map(({ name, description, days, time }) => ({
+              name,
+              description,
+              days,
+              time,
+            }))
+          : undefined,
     });
     setSubmitting(false);
     if (error) {
@@ -337,8 +342,9 @@ export function MembershipForm({
                 Thanks, {submittedName}
               </h1>
               <p className="max-w-xs leading-7 text-muted-foreground">
-                Your registration is in. An admin will review it and approve
-                your membership.
+                {isDgroupJoin
+                  ? "Your request is in. An admin will help place you in a dgroup."
+                  : "Your registration is in. An admin will review it and approve your membership."}
               </p>
             </div>
             <Button
@@ -367,10 +373,12 @@ export function MembershipForm({
           />
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Membership
+              {isDgroupJoin ? "Join a Dgroup" : "Membership"}
             </h1>
             <p className="leading-6 text-primary-foreground/80">
-              Register as a member of True North Church.
+              {isDgroupJoin
+                ? "Grow in the word, together"
+                : "Register as a member of True North Church."}
             </p>
           </div>
         </div>
@@ -549,19 +557,21 @@ export function MembershipForm({
                 <FieldError>{errors.branch}</FieldError>
               </Field>
 
-              <Field>
-                <FieldLabel>Are you a dgroup leader?</FieldLabel>
-                <ChoiceGroup
-                  id="isDgroupLeader"
-                  label="Are you a dgroup leader?"
-                  value={values.isDgroupLeader ? "yes" : "no"}
-                  options={LEADER}
-                  onChange={onLeader}
-                />
-              </Field>
+              {!isDgroupJoin ? (
+                <Field>
+                  <FieldLabel>Are you a dgroup leader?</FieldLabel>
+                  <ChoiceGroup
+                    id="isDgroupLeader"
+                    label="Are you a dgroup leader?"
+                    value={values.isDgroupLeader ? "yes" : "no"}
+                    options={LEADER}
+                    onChange={onLeader}
+                  />
+                </Field>
+              ) : null}
             </FieldGroup>
 
-            {values.isDgroupLeader ? (
+            {!isDgroupJoin && values.isDgroupLeader ? (
               <FieldSet className="gap-6 border-t border-border pt-8">
                 <FieldLegend className="text-primary font-semibold">
                   Dgroup meetings
@@ -720,7 +730,9 @@ export function MembershipForm({
                 {submitting ? "Registering" : "Register"}
               </Button>
               <FieldDescription>
-                An admin will approve your membership application.
+                {isDgroupJoin
+                  ? "An admin will help place you in a dgroup."
+                  : "An admin will approve your membership application."}
               </FieldDescription>
             </div>
           </form>
