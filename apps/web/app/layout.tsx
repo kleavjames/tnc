@@ -7,13 +7,22 @@ import { SiteHeader } from "../components/site-header";
 import "./globals.css";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 
+const description =
+  "True North is a church family pointing each other to Jesus — through honest worship, the Word, and real community.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://tnc.org.ph"),
   title: {
     default: "True North Church",
     template: "%s | True North Church",
   },
-  description:
-    "True North is a church family pointing each other to Jesus — through honest worship, the Word, and real community.",
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "True North Church",
+    title: "True North Church",
+    description,
+  },
 };
 
 export default function RootLayout({

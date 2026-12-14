@@ -1,8 +1,22 @@
+import type { Metadata } from "next";
 import { PlayIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { TrueNorthMark } from "../components/logo";
 import { PlanVisitButton } from "../components/plan-visit-modal";
 import { getPublicContent, isPublicHttpUrl } from "@/lib/public-content";
+
+const websiteJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "True North Church",
+  url: "https://tnc.org.ph",
+};
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default async function Home() {
   const content = await getPublicContent();
@@ -10,7 +24,14 @@ export default async function Home() {
     ? content.latestSermon
     : null;
   return (
-    <main className="relative flex flex-1 items-center justify-center overflow-hidden">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <main className="relative flex flex-1 items-center justify-center overflow-hidden">
       <TrueNorthMark className="pointer-events-none absolute top-1/2 left-1/2 size-112 -translate-x-1/2 -translate-y-1/2 opacity-[0.08]" />
 
       <div className="relative mx-auto flex w-full max-w-6xl flex-col items-center gap-8 px-6 py-16 text-center lg:px-8 lg:py-20">
@@ -51,5 +72,6 @@ export default async function Home() {
         </div>
       </div>
     </main>
+    </>
   );
 }
