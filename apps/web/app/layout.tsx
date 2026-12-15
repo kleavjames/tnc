@@ -11,7 +11,7 @@ const description =
   "True North is a church family pointing each other to Jesus — through honest worship, the Word, and real community.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://tnc.org.ph"),
+  metadataBase: new URL("https://www.tnc.org.ph"),
   title: {
     default: "True North Church",
     template: "%s | True North Church",
