@@ -145,8 +145,187 @@ describe('DgroupService', () => {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
           select: { id: true, firstName: true, lastName: true },
         },
+        attendances: {
+          orderBy: { date: 'asc' },
+          select: { memberId: true, date: true },
+        },
       },
     });
+  });
+
+  it('groups attendance dates onto the leader and members', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'meet1',
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+        leader: { id: 'leader', firstName: 'Ada', lastName: 'Lovelace' },
+        members: [{ id: 'm2', firstName: 'Ana', lastName: 'Cruz' }],
+        attendances: [
+          { memberId: 'm2', date: new Date('2026-12-15T00:00:00.000Z') },
+          { memberId: 'leader', date: new Date('2026-12-08T00:00:00.000Z') },
+          { memberId: 'm2', date: new Date('2026-12-01T00:00:00.000Z') },
+        ],
+      },
+    ]);
+
+    await expect(
+      service({ dgroupMeeting: { findMany } }).listRosters(),
+    ).resolves.toEqual([
+      {
+        id: 'meet1',
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+        leader: {
+          id: 'leader',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          attendedDates: ['2026-12-08'],
+        },
+        members: [
+          {
+            id: 'm2',
+            firstName: 'Ana',
+            lastName: 'Cruz',
+            attendedDates: ['2026-12-01', '2026-12-15'],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('stores the first day of the week when attendance is marked', async () => {
+    const upsert = vi.fn().mockResolvedValue({});
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      dgroupAttendance: { upsert },
+    });
+
+    await expect(
+      dgroup.setAttendance('meet1', {
+        memberId: 'leader',
+        date: '2026-12-10',
+        attended: true,
+      }),
+    ).resolves.toEqual({ attended: true });
+
+    expect(upsert).toHaveBeenCalledWith({
+      where: {
+        meetingId_memberId_date: {
+          meetingId: 'meet1',
+          memberId: 'leader',
+          date: new Date('2026-12-08T00:00:00.000Z'),
+        },
+      },
+      create: {
+        meetingId: 'meet1',
+        memberId: 'leader',
+        date: new Date('2026-12-08T00:00:00.000Z'),
+      },
+      update: {},
+    });
+  });
+
+  it('removes every date in the week when attendance is cleared', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 2 });
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      member: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'm2' }),
+      },
+      dgroupAttendance: { deleteMany },
+    });
+
+    await dgroup.setAttendance('meet1', {
+      memberId: 'm2',
+      date: '2026-12-10',
+      attended: false,
+    });
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        meetingId: 'meet1',
+        memberId: 'm2',
+        date: {
+          gte: new Date('2026-12-08T00:00:00.000Z'),
+          lte: new Date('2026-12-14T00:00:00.000Z'),
+        },
+      },
+    });
+  });
+
+  it('keeps a short final week inside the month', async () => {
+    const upsert = vi.fn().mockResolvedValue({});
+    const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      dgroupAttendance: { upsert, deleteMany },
+    });
+
+    await dgroup.setAttendance('meet1', {
+      memberId: 'leader',
+      date: '2026-12-31',
+      attended: true,
+    });
+    await dgroup.setAttendance('meet1', {
+      memberId: 'leader',
+      date: '2027-02-28',
+      attended: false,
+    });
+
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          date: new Date('2026-12-29T00:00:00.000Z'),
+        }),
+      }),
+    );
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        meetingId: 'meet1',
+        memberId: 'leader',
+        date: {
+          gte: new Date('2027-02-22T00:00:00.000Z'),
+          lte: new Date('2027-02-28T00:00:00.000Z'),
+        },
+      },
+    });
+  });
+
+  it('rejects attendance for someone outside the meeting', async () => {
+    const upsert = vi.fn();
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      member: { findFirst: vi.fn().mockResolvedValue(null) },
+      dgroupAttendance: { upsert },
+    });
+
+    await expect(
+      dgroup.setAttendance('meet1', {
+        memberId: 'stranger',
+        date: '2026-12-08',
+        attended: true,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it('lists the meetings one leader runs, with attendees', async () => {

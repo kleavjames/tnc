@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
@@ -55,12 +57,15 @@ export function DgroupAttendanceView({
   rosters: DgroupRoster[];
   currentYear: number;
 }) {
+  const router = useRouter();
   const years = yearsThrough(currentYear);
   const topRef = React.useRef<HTMLDivElement>(null);
   const [year, setYear] = React.useState(defaultYear(currentYear));
   const [query, setQuery] = React.useState("");
   const [page, setPage] = React.useState(1);
-  const [checks, setChecks] = React.useState<Record<string, boolean>>({});
+  const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
+  const [savingKey, setSavingKey] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
   const months = monthsForYear(year);
   const columns = weekColumns(months);
   const visible = rosters.filter((roster) => matchesRoster(roster, query));
@@ -69,9 +74,54 @@ export function DgroupAttendanceView({
   const pageStart = (currentPage - 1) * PAGE_SIZE;
   const pageRosters = visible.slice(pageStart, pageStart + PAGE_SIZE);
 
+  React.useEffect(() => {
+    setOverrides({});
+  }, [rosters]);
+
   function showPage(nextPage: number) {
     setPage(Math.min(Math.max(nextPage, 1), pageCount));
     topRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  async function setAttended(
+    meetingId: string,
+    memberId: string,
+    week: DgroupWeek,
+    attended: boolean,
+  ) {
+    const key = checkKey(meetingId, memberId, week.id);
+    setSavingKey(key);
+    setError(null);
+    setOverrides((current) => ({ ...current, [key]: attended }));
+    try {
+      const response = await fetch(attendancePath(meetingId), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          memberId,
+          date: week.startDate,
+          attended,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not update attendance."),
+        );
+      }
+      toast.success("Attendance updated.");
+      router.refresh();
+    } catch (err) {
+      setOverrides((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      setError(
+        err instanceof Error ? err.message : "Could not update attendance.",
+      );
+    } finally {
+      setSavingKey(null);
+    }
   }
 
   return (
@@ -127,6 +177,12 @@ export function DgroupAttendanceView({
         </div>
       ) : null}
 
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+
       {rosters.length === 0 ? (
         <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
           No dgroups yet.
@@ -144,9 +200,10 @@ export function DgroupAttendanceView({
               year={year}
               months={months}
               columns={columns}
-              checks={checks}
-              onCheckedChange={(key, checked) =>
-                setChecks((current) => ({ ...current, [key]: checked }))
+              overrides={overrides}
+              savingKey={savingKey}
+              onCheckedChange={(personId, week, attended) =>
+                void setAttended(roster.id, personId, week, attended)
               }
             />
           ))}
@@ -201,15 +258,21 @@ function DgroupTable({
   year,
   months,
   columns,
-  checks,
+  overrides,
+  savingKey,
   onCheckedChange,
 }: {
   roster: DgroupRoster;
   year: number;
   months: DgroupMonth[];
   columns: WeekColumn[];
-  checks: Record<string, boolean>;
-  onCheckedChange: (key: string, checked: boolean) => void;
+  overrides: Record<string, boolean>;
+  savingKey: string | null;
+  onCheckedChange: (
+    personId: string,
+    week: DgroupWeek,
+    attended: boolean,
+  ) => void;
 }) {
   const people = rosterRows(roster);
 
@@ -283,9 +346,9 @@ function DgroupTable({
             {people.map((person) => {
               const checked = countChecked(
                 roster.id,
-                person.id,
+                person,
                 columns,
-                checks,
+                overrides,
               );
               const total = columns.length;
               const percent =
@@ -367,10 +430,20 @@ function DgroupTable({
                       >
                         <div className="flex justify-center">
                           <Checkbox
-                            checked={checks[key] === true}
+                            checked={isChecked(
+                              roster.id,
+                              person,
+                              column.week,
+                              overrides,
+                            )}
+                            disabled={savingKey === key}
                             aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
                             onCheckedChange={(value) =>
-                              onCheckedChange(key, value === true)
+                              onCheckedChange(
+                                person.id,
+                                column.week,
+                                value === true,
+                              )
                             }
                           />
                         </div>
@@ -423,15 +496,52 @@ function weekColumns(months: DgroupMonth[]): WeekColumn[] {
 
 function countChecked(
   meetingId: string,
-  personId: string,
+  person: DgroupPerson,
   columns: WeekColumn[],
-  checks: Record<string, boolean>,
+  overrides: Record<string, boolean>,
 ): number {
   return columns.reduce(
     (count, column) =>
-      count + (checks[checkKey(meetingId, personId, column.week.id)] ? 1 : 0),
+      count + (isChecked(meetingId, person, column.week, overrides) ? 1 : 0),
     0,
   );
+}
+
+function isChecked(
+  meetingId: string,
+  person: DgroupPerson,
+  week: DgroupWeek,
+  overrides: Record<string, boolean>,
+): boolean {
+  const key = checkKey(meetingId, person.id, week.id);
+  if (key in overrides) {
+    return overrides[key] === true;
+  }
+  return person.attendedDates.some(
+    (date) => date >= week.startDate && date <= week.endDate,
+  );
+}
+
+function attendancePath(meetingId: string): string {
+  return `/api/dgroup/meetings/${encodeURIComponent(meetingId)}/attendance`;
+}
+
+async function readError(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === "string") {
+      return body.message;
+    }
+    if (Array.isArray(body.message)) {
+      return body.message.join(", ");
+    }
+  } catch {
+    // status line only
+  }
+  return fallback;
 }
 
 function checkKey(meetingId: string, personId: string, weekId: string): string {

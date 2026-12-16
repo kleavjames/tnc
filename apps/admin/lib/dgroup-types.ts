@@ -9,6 +9,7 @@ export type DgroupPerson = {
   id: string;
   firstName: string;
   lastName: string;
+  attendedDates: string[];
 };
 
 export type DgroupRoster = {

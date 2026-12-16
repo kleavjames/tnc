@@ -20,6 +20,8 @@ export type DgroupWeek = {
   number: number;
   startDay: number;
   endDay: number;
+  startDate: string;
+  endDate: string;
 };
 
 export type DgroupMonth = {
@@ -52,16 +54,23 @@ export function monthsForYear(year: number): DgroupMonth[] {
   return indexes.map((month) => monthColumns(year, month));
 }
 
+function isoDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function monthColumns(year: number, month: number): DgroupMonth {
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const weeks: DgroupWeek[] = [];
   for (let startDay = 1; startDay <= lastDay; startDay += 7) {
     const number = weeks.length + 1;
+    const endDay = Math.min(startDay + 6, lastDay);
     weeks.push({
       id: `${year}-${month + 1}-${number}`,
       number,
       startDay,
-      endDay: Math.min(startDay + 6, lastDay),
+      endDay,
+      startDate: isoDate(year, month, startDay),
+      endDate: isoDate(year, month, endDay),
     });
   }
   return {

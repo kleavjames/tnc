@@ -116,10 +116,12 @@ function person(value: unknown): DgroupPerson | null {
     return null;
   }
   const record = value as Record<string, unknown>;
+  const attendedDates = dateList(record.attendedDates);
   if (
     typeof record.id !== "string" ||
     typeof record.firstName !== "string" ||
-    typeof record.lastName !== "string"
+    typeof record.lastName !== "string" ||
+    !attendedDates
   ) {
     return null;
   }
@@ -127,7 +129,22 @@ function person(value: unknown): DgroupPerson | null {
     id: record.id,
     firstName: record.firstName,
     lastName: record.lastName,
+    attendedDates,
   };
+}
+
+function dateList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const dates: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item)) {
+      return null;
+    }
+    dates.push(item);
+  }
+  return dates;
 }
 
 function meetingOption(value: unknown): DgroupMeetingOption | null {

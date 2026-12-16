@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -34,6 +35,11 @@ export class DgroupController {
   @Get('available-members')
   availableMembers(@Query('search') search?: string) {
     return this.dgroup.availableMembers(search);
+  }
+
+  @Patch('meetings/:meetingId/attendance')
+  setAttendance(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.setAttendance(meetingId, body);
   }
 
   @Post('meetings/:meetingId/members')
