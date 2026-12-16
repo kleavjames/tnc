@@ -7,6 +7,13 @@ import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
 import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@repo/ui/components/pagination";
+import {
   Table,
   TableBody,
   TableCell,
@@ -29,6 +36,7 @@ import { labelize, memberName } from "@/lib/member-display";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
+const PAGE_SIZE = 10;
 const LEADER_CELL =
   "bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] group-hover:bg-[color-mix(in_oklab,var(--primary)_18%,var(--card))]";
 
@@ -48,16 +56,27 @@ export function DgroupAttendanceView({
   currentYear: number;
 }) {
   const years = yearsThrough(currentYear);
+  const topRef = React.useRef<HTMLDivElement>(null);
   const [year, setYear] = React.useState(defaultYear(currentYear));
   const [query, setQuery] = React.useState("");
+  const [page, setPage] = React.useState(1);
   const [checks, setChecks] = React.useState<Record<string, boolean>>({});
   const months = monthsForYear(year);
   const columns = weekColumns(months);
   const visible = rosters.filter((roster) => matchesRoster(roster, query));
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const pageRosters = visible.slice(pageStart, pageStart + PAGE_SIZE);
+
+  function showPage(nextPage: number) {
+    setPage(Math.min(Math.max(nextPage, 1), pageCount));
+    topRef.current?.scrollIntoView({ block: "start" });
+  }
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
-      <div className="flex flex-col gap-1">
+      <div ref={topRef} className="flex flex-col gap-1">
         <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
           DGroups
         </p>
@@ -74,7 +93,10 @@ export function DgroupAttendanceView({
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(1);
+              }}
               placeholder="Search people or dgroups..."
               aria-label="Search people or dgroups"
               className="bg-card pl-8"
@@ -115,7 +137,7 @@ export function DgroupAttendanceView({
         </p>
       ) : (
         <div className="flex flex-col gap-8">
-          {visible.map((roster) => (
+          {pageRosters.map((roster) => (
             <DgroupTable
               key={roster.id}
               roster={roster}
@@ -128,6 +150,46 @@ export function DgroupAttendanceView({
               }
             />
           ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              Showing {pageStart + 1}–{pageStart + pageRosters.length} of{" "}
+              {visible.length}
+            </p>
+            <Pagination className="mx-0 w-auto justify-end">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    aria-disabled={currentPage === 1}
+                    className={
+                      currentPage === 1
+                        ? "pointer-events-none opacity-50"
+                        : undefined
+                    }
+                    onClick={(event) => {
+                      event.preventDefault();
+                      showPage(currentPage - 1);
+                    }}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    aria-disabled={currentPage === pageCount}
+                    className={
+                      currentPage === pageCount
+                        ? "pointer-events-none opacity-50"
+                        : undefined
+                    }
+                    onClick={(event) => {
+                      event.preventDefault();
+                      showPage(currentPage + 1);
+                    }}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          </div>
         </div>
       )}
     </div>
