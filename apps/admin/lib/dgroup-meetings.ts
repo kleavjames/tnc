@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import type {
   DgroupAttendee,
   DgroupMeetingOption,
+  DgroupPerson,
+  DgroupRoster,
   LeaderDgroupMeeting,
 } from "./dgroup-types";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
@@ -16,6 +18,21 @@ export async function listDgroupMeetings(): Promise<DgroupMeetingOption[]> {
   return body.flatMap((item) => {
     const meeting = meetingOption(item);
     return meeting ? [meeting] : [];
+  });
+}
+
+export async function listDgroupRosters(): Promise<DgroupRoster[]> {
+  const body = await getJson("/dgroup/rosters", "Could not load dgroups.");
+  if (!Array.isArray(body)) {
+    throw new Error("Could not load dgroups.");
+  }
+
+  return body.map((item) => {
+    const roster = parseRoster(item);
+    if (!roster) {
+      throw new Error("Could not load dgroups.");
+    }
+    return roster;
   });
 }
 
@@ -38,7 +55,10 @@ export async function listLeaderMeetings(
   });
 }
 
-async function getJson(path: string): Promise<unknown> {
+async function getJson(
+  path: string,
+  error = "Could not load dgroup meetings.",
+): Promise<unknown> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) {
     redirect("/");
@@ -53,9 +73,61 @@ async function getJson(path: string): Promise<unknown> {
     redirect("/api/auth/logout");
   }
   if (!response.ok) {
-    throw new Error("Could not load dgroup meetings.");
+    throw new Error(error);
   }
   return response.json();
+}
+
+function parseRoster(value: unknown): DgroupRoster | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const leader = person(record.leader);
+  if (
+    typeof record.id !== "string" ||
+    typeof record.name !== "string" ||
+    typeof record.time !== "string" ||
+    !leader ||
+    !Array.isArray(record.members)
+  ) {
+    return null;
+  }
+  const members: DgroupPerson[] = [];
+  for (const item of record.members) {
+    const member = person(item);
+    if (!member) {
+      return null;
+    }
+    members.push(member);
+  }
+  return {
+    id: record.id,
+    name: record.name,
+    time: record.time,
+    days: stringList(record.days),
+    leader,
+    members,
+  };
+}
+
+function person(value: unknown): DgroupPerson | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.id !== "string" ||
+    typeof record.firstName !== "string" ||
+    typeof record.lastName !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: record.id,
+    firstName: record.firstName,
+    lastName: record.lastName,
+  };
 }
 
 function meetingOption(value: unknown): DgroupMeetingOption | null {

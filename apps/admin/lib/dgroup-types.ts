@@ -5,6 +5,21 @@ export type DgroupMeetingOption = {
   time: string;
 };
 
+export type DgroupPerson = {
+  id: string;
+  firstName: string;
+  lastName: string;
+};
+
+export type DgroupRoster = {
+  id: string;
+  name: string;
+  days: string[];
+  time: string;
+  leader: DgroupPerson;
+  members: DgroupPerson[];
+};
+
 export type DgroupAttendee = {
   id: string;
   firstName: string;

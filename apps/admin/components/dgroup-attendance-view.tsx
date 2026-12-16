@@ -1,0 +1,369 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@repo/ui/components/table";
+import { ChoiceGroup } from "@repo/ui/choice-group";
+import { cn } from "@repo/ui/lib/utils";
+import type { DgroupPerson, DgroupRoster } from "@/lib/dgroup-types";
+import {
+  defaultYear,
+  monthsForYear,
+  yearsThrough,
+  type DgroupMonth,
+  type DgroupWeek,
+} from "@/lib/dgroup-weeks";
+import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
+import { labelize, memberName } from "@/lib/member-display";
+
+const MEMBER_COLUMN = "14rem";
+const PROGRESS_COLUMN = "8rem";
+const LEADER_CELL =
+  "bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] group-hover:bg-[color-mix(in_oklab,var(--primary)_18%,var(--card))]";
+
+type RowPerson = DgroupPerson & { leader: boolean };
+
+type WeekColumn = {
+  week: DgroupWeek;
+  monthIndex: number;
+  lastInMonth: boolean;
+};
+
+export function DgroupAttendanceView({
+  rosters,
+  currentYear,
+}: {
+  rosters: DgroupRoster[];
+  currentYear: number;
+}) {
+  const years = yearsThrough(currentYear);
+  const [year, setYear] = React.useState(defaultYear(currentYear));
+  const [checks, setChecks] = React.useState<Record<string, boolean>>({});
+  const months = monthsForYear(year);
+  const columns = weekColumns(months);
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
+      <div className="flex flex-col gap-1">
+        <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
+          DGroups
+        </p>
+        <h1 className="text-3xl font-bold tracking-tight">DGroups</h1>
+        <p className="text-sm text-muted-foreground">
+          Weekly attendance for each dgroup leader and the members who belong to
+          them.
+        </p>
+      </div>
+
+      {years.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+            Year
+          </p>
+          <ChoiceGroup
+            id="dgroup-year"
+            label="Year"
+            value={String(year)}
+            options={years.map((item) => ({
+              value: String(item),
+              label: String(item),
+            }))}
+            onChange={(value) => {
+              const next = Number(value);
+              if (years.includes(next)) {
+                setYear(next);
+              }
+            }}
+          />
+        </div>
+      ) : null}
+
+      {rosters.length === 0 ? (
+        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+          No dgroups yet.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-8">
+          {rosters.map((roster) => (
+            <DgroupTable
+              key={roster.id}
+              roster={roster}
+              year={year}
+              months={months}
+              columns={columns}
+              checks={checks}
+              onCheckedChange={(key, checked) =>
+                setChecks((current) => ({ ...current, [key]: checked }))
+              }
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DgroupTable({
+  roster,
+  year,
+  months,
+  columns,
+  checks,
+  onCheckedChange,
+}: {
+  roster: DgroupRoster;
+  year: number;
+  months: DgroupMonth[];
+  columns: WeekColumn[];
+  checks: Record<string, boolean>;
+  onCheckedChange: (key: string, checked: boolean) => void;
+}) {
+  const people = rosterRows(roster);
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold tracking-tight">{roster.name}</h2>
+        <p className="text-sm text-muted-foreground">{scheduleLabel(roster)}</p>
+      </div>
+      <div className="overflow-hidden rounded-md border bg-card">
+        <Table className="border-separate border-spacing-0">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(
+                  `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
+                )}
+                className="sticky left-0 z-30 border-r border-b border-foreground bg-foreground text-background"
+              >
+                <span className="text-xs font-bold tracking-[0.16em] uppercase">
+                  {year}
+                </span>
+              </TableHead>
+              {months.map((month) => (
+                <TableHead
+                  key={month.id}
+                  colSpan={month.weeks.length}
+                  className="border-r border-b border-foreground/80 bg-foreground text-center text-background"
+                >
+                  <span className="text-xs font-bold tracking-[0.14em] uppercase">
+                    {month.name}
+                  </span>
+                </TableHead>
+              ))}
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                style={lockedColumn(MEMBER_COLUMN)}
+                className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+              >
+                Member
+              </TableHead>
+              <TableHead
+                style={{
+                  ...lockedColumn(PROGRESS_COLUMN),
+                  left: MEMBER_COLUMN,
+                }}
+                className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+              >
+                Progress
+              </TableHead>
+              {columns.map((column) => (
+                <TableHead
+                  key={column.week.id}
+                  className={cn(
+                    "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                    monthTone(column.monthIndex),
+                    column.lastInMonth && "border-r",
+                  )}
+                >
+                  Week {column.week.number}
+                  <span className="block">
+                    {column.week.startDay}–{column.week.endDay}
+                  </span>
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {people.map((person) => {
+              const checked = countChecked(
+                roster.id,
+                person.id,
+                columns,
+                checks,
+              );
+              const total = columns.length;
+              const percent =
+                total === 0 ? 0 : Math.round((checked / total) * 100);
+              return (
+                <TableRow
+                  key={person.id}
+                  className="group hover:bg-transparent"
+                >
+                  <TableCell
+                    style={lockedColumn(MEMBER_COLUMN)}
+                    className={cn(
+                      "sticky left-0 z-10 whitespace-normal",
+                      person.leader
+                        ? LEADER_CELL
+                        : "bg-card group-hover:bg-muted/50",
+                    )}
+                  >
+                    <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                      <Avatar>
+                        <AvatarFallback className={memberAvatarTone(person.id)}>
+                          {memberInitials(person)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/members/${person.id}`}
+                          title={memberName(person)}
+                          className="block truncate font-semibold hover:underline"
+                        >
+                          {memberName(person)}
+                        </Link>
+                        {person.leader ? (
+                          <p className="truncate text-xs text-muted-foreground">
+                            Leader
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell
+                    style={{
+                      ...lockedColumn(PROGRESS_COLUMN),
+                      left: MEMBER_COLUMN,
+                    }}
+                    className={cn(
+                      "sticky z-10 border-r shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]",
+                      person.leader
+                        ? LEADER_CELL
+                        : "bg-card group-hover:bg-muted/50",
+                    )}
+                  >
+                    <div className="flex w-full flex-col gap-1">
+                      <span className="text-sm font-medium">
+                        {checked}/{total}
+                      </span>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <span
+                          className="block h-full rounded-full bg-primary"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </span>
+                    </div>
+                  </TableCell>
+                  {columns.map((column) => {
+                    const key = checkKey(roster.id, person.id, column.week.id);
+                    const monthName =
+                      months[column.monthIndex]?.name ?? "month";
+                    return (
+                      <TableCell
+                        key={column.week.id}
+                        className={cn(
+                          "text-center",
+                          person.leader
+                            ? LEADER_CELL
+                            : monthTone(column.monthIndex),
+                          column.lastInMonth && "border-r",
+                        )}
+                      >
+                        <div className="flex justify-center">
+                          <Checkbox
+                            checked={checks[key] === true}
+                            aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
+                            onCheckedChange={(value) =>
+                              onCheckedChange(key, value === true)
+                            }
+                          />
+                        </div>
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function rosterRows(roster: DgroupRoster): RowPerson[] {
+  const members = roster.members.filter(
+    (member) => member.id !== roster.leader.id,
+  );
+  return [
+    { ...roster.leader, leader: true },
+    ...members.map((member) => ({ ...member, leader: false })),
+  ];
+}
+
+function weekColumns(months: DgroupMonth[]): WeekColumn[] {
+  return months.flatMap((month, monthIndex) =>
+    month.weeks.map((week, weekIndex) => ({
+      week,
+      monthIndex,
+      lastInMonth: weekIndex === month.weeks.length - 1,
+    })),
+  );
+}
+
+function countChecked(
+  meetingId: string,
+  personId: string,
+  columns: WeekColumn[],
+  checks: Record<string, boolean>,
+): number {
+  return columns.reduce(
+    (count, column) =>
+      count + (checks[checkKey(meetingId, personId, column.week.id)] ? 1 : 0),
+    0,
+  );
+}
+
+function checkKey(meetingId: string, personId: string, weekId: string): string {
+  return `${meetingId}:${personId}:${weekId}`;
+}
+
+function scheduleLabel(roster: DgroupRoster): string {
+  return [
+    roster.days.map(labelize).join(", "),
+    formatTime(roster.time),
+    memberName(roster.leader),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function formatTime(value: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match) {
+    return value;
+  }
+  const hour = Number(match[1]);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${match[2]} ${suffix}`;
+}
+
+function monthTone(index: number): string {
+  return index % 2 === 0 ? "bg-white" : "bg-muted/10";
+}
+
+function lockedColumn(width: string): React.CSSProperties {
+  return { width, minWidth: width, maxWidth: width };
+}

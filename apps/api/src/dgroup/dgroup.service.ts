@@ -22,6 +22,12 @@ const attendeeSelect = {
   membershipId: true,
 } as const;
 
+const rosterPersonSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+} as const;
+
 const contains = (search: string) =>
   ({ contains: search, mode: 'insensitive' }) as const;
 
@@ -81,6 +87,23 @@ export class DgroupService {
         description: true,
         days: true,
         time: true,
+      },
+    });
+  }
+
+  listRosters() {
+    return this.prisma.dgroupMeeting.findMany({
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: rosterPersonSelect },
+        members: {
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          select: rosterPersonSelect,
+        },
       },
     });
   }

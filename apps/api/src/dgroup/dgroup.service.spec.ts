@@ -127,6 +127,28 @@ describe('DgroupService', () => {
     });
   });
 
+  it('lists every dgroup roster with its leader and members', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).listRosters();
+
+    expect(findMany).toHaveBeenCalledWith({
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+        members: {
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
+    });
+  });
+
   it('lists the meetings one leader runs, with attendees', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ dgroupMeeting: { findMany } }).listMeetings(' leader ');

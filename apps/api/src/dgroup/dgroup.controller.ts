@@ -16,6 +16,11 @@ import { DgroupService } from './dgroup.service.js';
 export class DgroupController {
   constructor(private readonly dgroup: DgroupService) {}
 
+  @Get('rosters')
+  listRosters() {
+    return this.dgroup.listRosters();
+  }
+
   @Get('meetings')
   listMeetings(@Query('leaderId') leaderId?: string) {
     return this.dgroup.listMeetings(leaderId);
