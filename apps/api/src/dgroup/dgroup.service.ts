@@ -56,12 +56,11 @@ function weekRange(date: string): { start: Date; end: Date } {
   };
 }
 
-/** Official or dgroup-only people who attend nothing, lead nothing, and have no pending invite. */
+/** Official or dgroup-only people who attend nothing and have no pending invite. */
 function availableWhere(search?: string): Prisma.MemberWhereInput {
   const where: Prisma.MemberWhereInput = {
     status: { in: ['approved', 'none'] },
     dgroupMeetingId: null,
-    dgroupMeetings: { none: {} },
     dgroupInvitations: { none: { status: 'pending' } },
   };
   if (!search) {
@@ -228,14 +227,21 @@ export class DgroupService {
     });
   }
 
-  async availableMembers(search?: unknown) {
+  async availableMembers(search?: unknown, meetingId?: unknown) {
     const text = parseSearch(search);
     if (!text) {
       return [];
     }
 
+    const where = availableWhere(text);
+    const id = typeof meetingId === 'string' ? meetingId.trim() : '';
+    if (id) {
+      const meeting = await this.requireMeeting(id);
+      where.id = { not: meeting.leaderId };
+    }
+
     return this.prisma.member.findMany({
-      where: availableWhere(text),
+      where,
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       take: RESULT_LIMIT,
       select: attendeeSelect,
@@ -383,7 +389,6 @@ export class DgroupService {
         ...attendeeSelect,
         status: true,
         dgroupMeetingId: true,
-        dgroupMeetings: { select: { id: true }, take: 1 },
         dgroupInvitations: {
           where: { status: 'pending' },
           select: { id: true },
@@ -404,7 +409,7 @@ export class DgroupService {
         'Only an approved or dgroup-only member can join a dgroup meeting.',
       );
     }
-    if (member.dgroupMeetingId || member.dgroupMeetings.length > 0) {
+    if (member.dgroupMeetingId) {
       throw new ConflictException(
         'This member already belongs to a dgroup meeting.',
       );

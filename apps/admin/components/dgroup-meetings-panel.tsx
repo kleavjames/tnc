@@ -144,7 +144,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
     const timer = window.setTimeout(() => {
       setSearching(true);
       void fetch(
-        `/api/dgroup/available-members?search=${encodeURIComponent(text)}`,
+        `/api/dgroup/available-members?search=${encodeURIComponent(text)}&meetingId=${encodeURIComponent(meeting.id)}`,
       )
         .then(async (response) => {
           if (requestId.current !== id) {
@@ -176,7 +176,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
     }, 300);
 
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [meeting.id, query]);
 
   async function add(member: DgroupAttendee) {
     setAddingId(member.id);

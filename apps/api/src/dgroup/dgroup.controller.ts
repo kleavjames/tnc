@@ -38,8 +38,11 @@ export class DgroupController {
   }
 
   @Get('available-members')
-  availableMembers(@Query('search') search?: string) {
-    return this.dgroup.availableMembers(search);
+  availableMembers(
+    @Query('search') search?: string,
+    @Query('meetingId') meetingId?: string,
+  ) {
+    return this.dgroup.availableMembers(search, meetingId);
   }
 
   @Patch('meetings/:meetingId/attendance')

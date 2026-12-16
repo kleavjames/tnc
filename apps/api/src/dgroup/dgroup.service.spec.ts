@@ -363,7 +363,7 @@ describe('DgroupService', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 
-  it('searches approved or dgroup-only members who are not in a dgroup and have no pending invite', async () => {
+  it('searches approved or dgroup-only members who are not attending a dgroup and have no pending invite', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ member: { findMany } }).availableMembers(' ana ');
 
@@ -372,8 +372,45 @@ describe('DgroupService', () => {
       where: {
         status: { in: ['approved', 'none'] },
         dgroupMeetingId: null,
-        dgroupMeetings: { none: {} },
         dgroupInvitations: { none: { status: 'pending' } },
+        OR: [
+          { firstName: match },
+          { lastName: match },
+          { email: match },
+          { mobileNumber: match },
+          { membershipId: match },
+        ],
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 8,
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        membershipId: true,
+      },
+    });
+  });
+
+  it('hides the leader of the meeting being searched', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const findUnique = vi.fn().mockResolvedValue(meeting);
+    await service({
+      member: { findMany },
+      dgroupMeeting: { findUnique },
+    }).availableMembers('ana', ' meet1 ');
+
+    const match = { contains: 'ana', mode: 'insensitive' };
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'meet1' },
+      select: { id: true, leaderId: true },
+    });
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        status: { in: ['approved', 'none'] },
+        dgroupMeetingId: null,
+        dgroupInvitations: { none: { status: 'pending' } },
+        id: { not: 'leader' },
         OR: [
           { firstName: match },
           { lastName: match },
@@ -402,7 +439,6 @@ describe('DgroupService', () => {
         id: 'm2',
         status: { in: ['approved', 'none'] },
         dgroupMeetingId: null,
-        dgroupMeetings: { none: {} },
         dgroupInvitations: { none: { status: 'pending' } },
       },
       data: { dgroupMeetingId: 'meet1' },
@@ -445,11 +481,6 @@ describe('DgroupService', () => {
       'belongs',
     ],
     [
-      'already leading',
-      { ...availableMember, dgroupMeetings: [{ id: 'led' }] },
-      'belongs',
-    ],
-    [
       'already invited',
       { ...availableMember, dgroupInvitations: [{ id: 'inv' }] },
       'pending',
@@ -464,6 +495,31 @@ describe('DgroupService', () => {
       expect(prisma.member.updateMany).not.toHaveBeenCalled();
     },
   );
+
+  it('assigns a member who leads a different meeting', async () => {
+    const prisma = assignPrisma({
+      ...availableMember,
+      dgroupMeetings: [{ id: 'led' }],
+    });
+
+    await expect(
+      service(prisma).assign('meet1', { memberId: 'm2' }),
+    ).resolves.toEqual({
+      id: 'm2',
+      firstName: 'Ana',
+      lastName: 'Cruz',
+      membershipId: 'TNC-00002-26',
+    });
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'm2',
+        status: { in: ['approved', 'none'] },
+        dgroupMeetingId: null,
+        dgroupInvitations: { none: { status: 'pending' } },
+      },
+      data: { dgroupMeetingId: 'meet1' },
+    });
+  });
 
   it('rejects an assign that loses a race', async () => {
     const prisma = assignPrisma();
