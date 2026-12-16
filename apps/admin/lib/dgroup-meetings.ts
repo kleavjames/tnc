@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type {
+  AttendedDgroupMeeting,
   DgroupAttendee,
   DgroupMeetingOption,
   DgroupPerson,
@@ -53,6 +54,49 @@ export async function listLeaderMeetings(
     }
     return meeting;
   });
+}
+
+export async function getAttendedMeeting(
+  memberId: string,
+): Promise<AttendedDgroupMeeting | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) {
+    redirect("/");
+  }
+
+  const response = await fetch(
+    `${apiBaseUrl()}/dgroup/attended-meeting?memberId=${encodeURIComponent(memberId)}`,
+    {
+      headers: { authorization: `Bearer ${token}` },
+      cache: "no-store",
+    },
+  );
+
+  if (response.status === 401) {
+    redirect("/api/auth/logout");
+  }
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error("Could not load the dgroup meeting.");
+  }
+
+  const text = await response.text();
+  if (!text || text === "null") {
+    return null;
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error("Could not load the dgroup meeting.");
+  }
+  const meeting = attendedMeeting(body);
+  if (!meeting) {
+    throw new Error("Could not load the dgroup meeting.");
+  }
+  return meeting;
 }
 
 async function getJson(
@@ -188,6 +232,18 @@ function leaderMeeting(value: unknown): LeaderDgroupMeeting | null {
     members.push(member);
   }
   return { ...meeting, description: record.description, members };
+}
+
+function attendedMeeting(value: unknown): AttendedDgroupMeeting | null {
+  const meeting = leaderMeeting(value);
+  if (!meeting || !value || typeof value !== "object") {
+    return null;
+  }
+  const leader = attendee((value as Record<string, unknown>).leader);
+  if (!leader) {
+    return null;
+  }
+  return { ...meeting, leader };
 }
 
 function attendee(value: unknown): DgroupAttendee | null {

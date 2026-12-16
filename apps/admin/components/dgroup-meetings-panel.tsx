@@ -32,7 +32,11 @@ import {
   ModalTitle,
 } from "@repo/ui/components/modal";
 import { Modal as ConfirmModal } from "@repo/ui/modal";
-import type { DgroupAttendee, LeaderDgroupMeeting } from "@/lib/dgroup-types";
+import type {
+  AttendedDgroupMeeting,
+  DgroupAttendee,
+  LeaderDgroupMeeting,
+} from "@/lib/dgroup-types";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
 
@@ -48,17 +52,21 @@ const WEEKDAYS = [
 
 const MEMBER_COLUMN = "14rem";
 const ID_COLUMN = "11rem";
+const ROLE_COLUMN = "7rem";
 const ACTIONS_COLUMN = "5.75rem";
 const TABLE_WIDTH = `calc(${MEMBER_COLUMN} + ${ID_COLUMN} + ${ACTIONS_COLUMN})`;
+const ATTENDED_WIDTH = `calc(${MEMBER_COLUMN} + ${ROLE_COLUMN})`;
 
 export function DgroupMeetingsPanel({
   leaderId,
   canCreate,
   meetings,
+  attended,
 }: {
   leaderId: string;
   canCreate: boolean;
   meetings: LeaderDgroupMeeting[];
+  attended: AttendedDgroupMeeting | null;
 }) {
   const [creating, setCreating] = React.useState(false);
 
@@ -76,11 +84,13 @@ export function DgroupMeetingsPanel({
       </div>
 
       {meetings.length === 0 ? (
-        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
-          {canCreate
-            ? "This leader has no dgroup meetings yet."
-            : "No dgroup meetings."}
-        </p>
+        attended ? null : (
+          <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+            {canCreate
+              ? "This leader has no dgroup meetings yet."
+              : "No dgroup meetings."}
+          </p>
+        )
       ) : (
         <div className="flex flex-col gap-8">
           {meetings.map((meeting) => (
@@ -88,6 +98,8 @@ export function DgroupMeetingsPanel({
           ))}
         </div>
       )}
+
+      {attended ? <AttendedMeetingTable meeting={attended} /> : null}
 
       {canCreate ? (
         <CreateMeetingDialog
@@ -97,6 +109,107 @@ export function DgroupMeetingsPanel({
         />
       ) : null}
     </div>
+  );
+}
+
+function AttendedMeetingTable({ meeting }: { meeting: AttendedDgroupMeeting }) {
+  const schedule = [
+    meeting.days.map(labelize).join(", "),
+    formatTime(meeting.time),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const rows = [
+    { person: meeting.leader, role: "Leader" },
+    ...meeting.members.map((person) => ({ person, role: "Member" })),
+  ];
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="relative overflow-hidden rounded-md border bg-card">
+        <Table className="border-separate border-spacing-0">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(ATTENDED_WIDTH)}
+                className="border-r border-b border-foreground bg-primary p-4 text-background"
+              >
+                <div className="flex flex-row items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="text-sm font-bold tracking-[0.16em] uppercase">
+                      {meeting.name}
+                    </span>
+                    {meeting.description ? (
+                      <p className="text-xs text-neutral-400">
+                        {meeting.description}
+                      </p>
+                    ) : null}
+                  </div>
+                  {schedule ? (
+                    <span className="mt-1 block text-xs font-normal tracking-normal text-background/75 normal-case">
+                      {schedule}
+                    </span>
+                  ) : null}
+                </div>
+              </TableHead>
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                style={lockedColumn(MEMBER_COLUMN)}
+                className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+              >
+                Member
+              </TableHead>
+              <TableHead
+                style={lockedColumn(ROLE_COLUMN)}
+                className="border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+              >
+                Role
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow
+                key={`${row.role}-${row.person.id}`}
+                className="group hover:bg-transparent"
+              >
+                <TableCell
+                  style={lockedColumn(MEMBER_COLUMN)}
+                  className="sticky left-0 z-10 bg-card whitespace-normal group-hover:bg-muted/50"
+                >
+                  <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                    <Avatar>
+                      <AvatarFallback
+                        className={memberAvatarTone(row.person.id)}
+                      >
+                        {memberInitials(row.person)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/members/${row.person.id}`}
+                        title={memberName(row.person)}
+                        className="block font-semibold hover:underline"
+                      >
+                        {memberName(row.person)}
+                      </Link>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell
+                  style={lockedColumn(ROLE_COLUMN)}
+                  className="border-r bg-card group-hover:bg-muted/50"
+                >
+                  {row.role}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
   );
 }
 
@@ -574,9 +687,7 @@ function DeleteMeetingButton({
 
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={<span className="inline-flex">{button}</span>}
-      />
+      <TooltipTrigger render={<span className="inline-flex">{button}</span>} />
       <TooltipContent>
         This meeting still has members. Remove them before deleting it.
       </TooltipContent>

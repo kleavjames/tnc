@@ -29,6 +29,13 @@ const availableMember = {
 
 const meeting = { id: 'meet1', leaderId: 'leader' };
 
+const attendeeFields = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  membershipId: true,
+};
+
 function assignPrisma(
   member: object | null = availableMember,
   foundMeeting: object | null = meeting,
@@ -326,6 +333,74 @@ describe('DgroupService', () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('returns the meeting a member belongs to, with its leader and members', async () => {
+    const attended = {
+      id: 'meet1',
+      name: 'Friday',
+      description: '',
+      days: ['friday'],
+      time: '19:00',
+      leader: {
+        id: 'leader',
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        membershipId: 'TNC-00001-26',
+      },
+      members: [
+        {
+          id: 'm2',
+          firstName: 'Ana',
+          lastName: 'Cruz',
+          membershipId: null,
+        },
+      ],
+    };
+    const findUnique = vi.fn().mockResolvedValue({ dgroupMeeting: attended });
+
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting(' m2 '),
+    ).resolves.toEqual(attended);
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'm2' },
+      select: {
+        dgroupMeeting: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            days: true,
+            time: true,
+            leader: { select: attendeeFields },
+            members: {
+              orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+              select: attendeeFields,
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('returns null when the member belongs to no meeting', async () => {
+    const findUnique = vi.fn().mockResolvedValue({ dgroupMeeting: null });
+
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting('m2'),
+    ).resolves.toBeNull();
+  });
+
+  it('rejects an attended meeting lookup when the member is missing', async () => {
+    const findUnique = vi.fn().mockResolvedValue(null);
+
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting('missing'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting('  '),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('lists the meetings one leader runs, with attendees', async () => {

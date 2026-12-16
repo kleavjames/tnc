@@ -201,6 +201,37 @@ export class DgroupService {
     return { attended };
   }
 
+  /** The one meeting this person attends, with its leader and members. */
+  async attendedMeeting(memberId: unknown) {
+    const id = parseLeaderId(memberId);
+    if (!id) {
+      throw new NotFoundException('Member not found');
+    }
+    const member = await this.prisma.member.findUnique({
+      where: { id },
+      select: {
+        dgroupMeeting: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            days: true,
+            time: true,
+            leader: { select: attendeeSelect },
+            members: {
+              orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+              select: attendeeSelect,
+            },
+          },
+        },
+      },
+    });
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+    return member.dgroupMeeting;
+  }
+
   listMeetings(leaderId?: unknown) {
     const leader = parseLeaderId(leaderId);
     if (!leader) {

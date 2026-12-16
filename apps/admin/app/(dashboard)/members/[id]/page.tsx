@@ -13,7 +13,10 @@ import {
 import { DgroupMeetingsPanel } from "@/components/dgroup-meetings-panel";
 import { GlcMemberView } from "@/components/glc-member-view";
 import { MemberPersonalTab } from "@/components/member-personal-tab";
-import { listLeaderMeetings } from "@/lib/dgroup-meetings";
+import {
+  getAttendedMeeting,
+  listLeaderMeetings,
+} from "@/lib/dgroup-meetings";
 import { labelize, memberName } from "@/lib/member-display";
 import { listChurchBranches } from "@/lib/church-branches";
 import { getGlcProgress } from "@/lib/glc";
@@ -32,11 +35,12 @@ export default async function MemberPage({
 }) {
   const { id } = await params;
   const { tab, edit } = await searchParams;
-  const [member, branches, progress, meetings] = await Promise.all([
+  const [member, branches, progress, meetings, attended] = await Promise.all([
     getMember(id),
     listChurchBranches(),
     getGlcProgress(id),
     listLeaderMeetings(id),
+    getAttendedMeeting(id),
   ]);
   if (!member) {
     notFound();
@@ -109,6 +113,7 @@ export default async function MemberPage({
               leaderId={member.id}
               canCreate={member.isDgroupLeader}
               meetings={meetings}
+              attended={attended}
             />
           </TabsContent>
 

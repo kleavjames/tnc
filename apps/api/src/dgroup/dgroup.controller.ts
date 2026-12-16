@@ -27,6 +27,11 @@ export class DgroupController {
     return this.dgroup.listMeetings(leaderId);
   }
 
+  @Get('attended-meeting')
+  attendedMeeting(@Query('memberId') memberId?: string) {
+    return this.dgroup.attendedMeeting(memberId);
+  }
+
   @Post('meetings')
   createMeeting(@Body() body: unknown) {
     return this.dgroup.createMeeting(body);

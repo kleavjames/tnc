@@ -36,3 +36,7 @@ export type LeaderDgroupMeeting = {
   time: string;
   members: DgroupAttendee[];
 };
+
+export type AttendedDgroupMeeting = LeaderDgroupMeeting & {
+  leader: DgroupAttendee;
+};
