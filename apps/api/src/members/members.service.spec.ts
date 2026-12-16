@@ -62,11 +62,11 @@ describe('MembersService', () => {
     });
   });
 
-  it('creates a dgroup registrant with status none', async () => {
+  it('creates a dgroup registrant as pending', async () => {
     const create = vi.fn().mockResolvedValue({
       id: 'm1',
       membershipId: null,
-      status: 'none',
+      status: 'pending',
     });
     const result = await service({
       churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
@@ -75,12 +75,12 @@ describe('MembersService', () => {
     }).create({ ...body, membershipType: 'dgroup' });
 
     const { data } = create.mock.calls[0][0];
-    expect(data.status).toBe('none');
+    expect(data.status).toBe('pending');
     expect(data.membershipType).toBe('dgroup');
     expect(result).toEqual({
       id: 'm1',
       membershipId: null,
-      status: 'none',
+      status: 'pending',
     });
   });
 
@@ -151,7 +151,11 @@ describe('MembersService', () => {
       member: {
         findUnique: vi
           .fn()
-          .mockResolvedValue({ membershipId: null, status: 'pending' }),
+          .mockResolvedValue({
+            membershipId: null,
+            membershipType: 'member',
+            status: 'pending',
+          }),
         update,
       },
       $queryRaw: queryRaw,
@@ -188,6 +192,7 @@ describe('MembersService', () => {
       member: {
         findUnique: vi.fn().mockResolvedValue({
           membershipId: 'TNC-00001-26',
+          membershipType: 'member',
           status: 'pending',
         }),
         update,
@@ -212,6 +217,43 @@ describe('MembersService', () => {
     );
   });
 
+  it('approves a dgroup registrant without a membership id', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: null,
+      membershipType: 'dgroup',
+      mobileNumber: '09171234567',
+    });
+    const queryRaw = vi.fn();
+    const sendSms = vi.fn();
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          membershipType: 'dgroup',
+          status: 'pending',
+        }),
+        update,
+      },
+      $queryRaw: queryRaw,
+    };
+
+    const member = await service(withTransaction(prisma), { sendSms }).approve(
+      'm1',
+    );
+
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'm1' },
+        data: { status: 'approved' },
+      }),
+    );
+    expect(member.status).toBe('approved');
+    expect(member.membershipId).toBeNull();
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
   it('does not text a member who is already approved', async () => {
     const update = vi.fn().mockResolvedValue({
       ...approvedRow,
@@ -223,6 +265,7 @@ describe('MembersService', () => {
       member: {
         findUnique: vi.fn().mockResolvedValue({
           membershipId: 'TNC-00001-26',
+          membershipType: 'member',
           status: 'approved',
         }),
         update,
@@ -246,7 +289,11 @@ describe('MembersService', () => {
       member: {
         findUnique: vi
           .fn()
-          .mockResolvedValue({ membershipId: null, status: 'pending' }),
+          .mockResolvedValue({
+            membershipId: null,
+            membershipType: 'member',
+            status: 'pending',
+          }),
         update,
       },
       $queryRaw: vi.fn().mockResolvedValue([{ membershipId: 'TNC-00002-26' }]),

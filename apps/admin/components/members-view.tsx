@@ -71,8 +71,8 @@ const CIVIL_STATUSES = [
 
 const MEMBERSHIP_TYPES = [
   { value: ALL, label: "All" },
-  { value: "members", label: "Members" },
-  { value: "none", label: "None" },
+  { value: "member", label: "Members" },
+  { value: "dgroup", label: "Dgroup" },
 ] as const;
 
 const PAGE_SIZES = [25, 50, 75, 100] as const;
@@ -402,7 +402,7 @@ function MemberActions({ member }: { member: Member }) {
             >
               Delete
             </DropdownMenuItem>
-            {member.status === "none" ? null : (
+            {member.membershipType === "dgroup" ? null : (
               <DropdownMenuItem
                 onClick={() => router.push(`/members/${member.id}?tab=glc`)}
               >
@@ -597,10 +597,10 @@ function filterMembers(
     ) {
       return false;
     }
-    if (filters.membership === "members" && member.status !== "approved") {
-      return false;
-    }
-    if (filters.membership === "none" && member.status !== "none") {
+    if (
+      filters.membership !== ALL &&
+      member.membershipType !== filters.membership
+    ) {
       return false;
     }
     if (!normalized) {

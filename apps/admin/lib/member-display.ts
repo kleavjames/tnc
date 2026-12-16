@@ -27,8 +27,5 @@ export function labelize(value: string): string {
   if (!value) {
     return "";
   }
-  if (value === "none") {
-    return "Not a member";
-  }
   return value.charAt(0).toUpperCase() + value.slice(1);
 }

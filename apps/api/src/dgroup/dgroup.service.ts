@@ -56,10 +56,10 @@ function weekRange(date: string): { start: Date; end: Date } {
   };
 }
 
-/** Official or dgroup-only people who attend nothing and have no pending invite. */
+/** Approved people who attend nothing and have no pending invite. */
 function availableWhere(search?: string): Prisma.MemberWhereInput {
   const where: Prisma.MemberWhereInput = {
-    status: { in: ['approved', 'none'] },
+    status: 'approved',
     dgroupMeetingId: null,
     dgroupInvitations: { none: { status: 'pending' } },
   };
@@ -435,9 +435,9 @@ export class DgroupService {
         'The leader is already part of this meeting.',
       );
     }
-    if (member.status !== 'approved' && member.status !== 'none') {
+    if (member.status !== 'approved') {
       throw new ConflictException(
-        'Only an approved or dgroup-only member can join a dgroup meeting.',
+        'Only an approved member can join a dgroup meeting.',
       );
     }
     if (member.dgroupMeetingId) {

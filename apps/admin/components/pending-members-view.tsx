@@ -266,12 +266,12 @@ function MemberPreview({ member }: { member: Member }) {
   return (
     <div className="flex flex-col gap-6 text-foreground">
       <PreviewSection title="Personal">
-        <PreviewField label="First name" value={member.firstName} />
-        <PreviewField label="Last name" value={member.lastName} />
+        <PreviewField label="Full name" value={memberName(member)} />
         <PreviewField
           label="Birthdate"
           value={formatMemberDate(member.birthdate)}
         />
+        <PreviewField label="Age" value={memberAge(member.birthdate)} />
         <PreviewField label="Gender" value={labelize(member.gender)} />
         <PreviewField
           label="Civil status"
@@ -302,6 +302,33 @@ function PreviewSection({
   );
 }
 
+function memberAge(birthdate: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthdate);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const born = new Date(Date.UTC(year, month - 1, day));
+  if (
+    born.getUTCFullYear() !== year ||
+    born.getUTCMonth() !== month - 1 ||
+    born.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  const birthdayReached =
+    today.getMonth() > month - 1 ||
+    (today.getMonth() === month - 1 && today.getDate() >= day);
+  if (!birthdayReached) {
+    age -= 1;
+  }
+  return age >= 0 ? String(age) : null;
+}
+
 function PreviewField({
   label,
   value,
@@ -312,7 +339,7 @@ function PreviewField({
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3 border-b py-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 font-medium break-words text-foreground">
+      <dd className="min-w-0 font-medium wrap-break-word text-foreground">
         {value || "—"}
       </dd>
     </div>

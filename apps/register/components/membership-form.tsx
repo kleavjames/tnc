@@ -343,7 +343,7 @@ export function MembershipForm({
               </h1>
               <p className="max-w-xs leading-7 text-muted-foreground">
                 {isDgroupJoin
-                  ? "Your request is in. An admin will help place you in a dgroup."
+                  ? "Your request is in. An admin will review your registration."
                   : "Your registration is in. An admin will review it and approve your membership."}
               </p>
             </div>
@@ -731,7 +731,7 @@ export function MembershipForm({
               </Button>
               <FieldDescription>
                 {isDgroupJoin
-                  ? "An admin will help place you in a dgroup."
+                  ? "An admin will review your registration."
                   : "An admin will approve your membership application."}
               </FieldDescription>
             </div>

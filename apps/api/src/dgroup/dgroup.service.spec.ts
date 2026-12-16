@@ -438,14 +438,14 @@ describe('DgroupService', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 
-  it('searches approved or dgroup-only members who are not attending a dgroup and have no pending invite', async () => {
+  it('searches approved members who are not attending a dgroup and have no pending invite', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ member: { findMany } }).availableMembers(' ana ');
 
     const match = { contains: 'ana', mode: 'insensitive' };
     expect(findMany).toHaveBeenCalledWith({
       where: {
-        status: { in: ['approved', 'none'] },
+        status: 'approved',
         dgroupMeetingId: null,
         dgroupInvitations: { none: { status: 'pending' } },
         OR: [
@@ -482,7 +482,7 @@ describe('DgroupService', () => {
     });
     expect(findMany).toHaveBeenCalledWith({
       where: {
-        status: { in: ['approved', 'none'] },
+        status: 'approved',
         dgroupMeetingId: null,
         dgroupInvitations: { none: { status: 'pending' } },
         id: { not: 'leader' },
@@ -512,7 +512,7 @@ describe('DgroupService', () => {
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'm2',
-        status: { in: ['approved', 'none'] },
+        status: 'approved',
         dgroupMeetingId: null,
         dgroupInvitations: { none: { status: 'pending' } },
       },
@@ -548,7 +548,7 @@ describe('DgroupService', () => {
     [
       'pending membership',
       { ...availableMember, status: 'pending' },
-      'approved or dgroup-only',
+      'Only an approved member',
     ],
     [
       'already attending',
@@ -588,7 +588,7 @@ describe('DgroupService', () => {
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'm2',
-        status: { in: ['approved', 'none'] },
+        status: 'approved',
         dgroupMeetingId: null,
         dgroupInvitations: { none: { status: 'pending' } },
       },

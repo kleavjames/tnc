@@ -2,7 +2,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
-export type MemberStatus = "none" | "pending" | "approved" | "reject";
+export type MemberStatus = "pending" | "approved" | "reject";
+
+export type MembershipType = "member" | "dgroup";
 
 export type Member = {
   id: string;
@@ -19,6 +21,7 @@ export type Member = {
   preTrueLife: boolean;
   trueLife: boolean;
   baptism: boolean;
+  membershipType: MembershipType;
   status: MemberStatus;
   createdAt: string;
   branch: { id: string; name: string; branch: string };
@@ -38,12 +41,8 @@ export type Member = {
   }[];
 };
 
-const STATUSES = new Set<MemberStatus>([
-  "none",
-  "pending",
-  "approved",
-  "reject",
-]);
+const STATUSES = new Set<MemberStatus>(["pending", "approved", "reject"]);
+const MEMBERSHIP_TYPES = new Set<MembershipType>(["member", "dgroup"]);
 const GENDERS = new Set<Member["gender"]>(["male", "female"]);
 const CIVIL_STATUSES = new Set<Member["civilStatus"]>([
   "single",
@@ -53,7 +52,7 @@ const CIVIL_STATUSES = new Set<Member["civilStatus"]>([
 ]);
 
 export async function listMembers(
-  status: "none" | "pending" | "approved",
+  status: "pending" | "approved",
 ): Promise<Member[]> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) {
@@ -134,6 +133,7 @@ function parseMember(value: unknown): Member | null {
     typeof record.preTrueLife !== "boolean" ||
     typeof record.trueLife !== "boolean" ||
     typeof record.baptism !== "boolean" ||
+    !isMembershipType(record.membershipType) ||
     !isStatus(record.status) ||
     !isGender(record.gender) ||
     !isCivilStatus(record.civilStatus) ||
@@ -163,6 +163,7 @@ function parseMember(value: unknown): Member | null {
     preTrueLife: record.preTrueLife,
     trueLife: record.trueLife,
     baptism: record.baptism,
+    membershipType: record.membershipType,
     status: record.status,
     createdAt: record.createdAt,
     branch: record.branch,
@@ -195,6 +196,12 @@ async function membersError(response: Response): Promise<string> {
     // status only
   }
   return "Could not load members.";
+}
+
+function isMembershipType(value: unknown): value is MembershipType {
+  return (
+    typeof value === "string" && MEMBERSHIP_TYPES.has(value as MembershipType)
+  );
 }
 
 function isStatus(value: unknown): value is MemberStatus {

@@ -102,7 +102,7 @@ export class MembersService {
     return toMember(member);
   }
 
-  /** Public registration. Membership form → pending; dgroup form → none. */
+  /** Public registration. Both forms wait for approval. */
   async create(body: unknown) {
     const { dgroupMeetings, ...profile } = parseMemberCreate(body);
     await this.requireBranch(profile.branchId);
@@ -116,7 +116,7 @@ export class MembersService {
     const member = await this.prisma.member.create({
       data: {
         ...profile,
-        status: profile.membershipType === 'dgroup' ? 'none' : 'pending',
+        status: 'pending',
         roles: role ? { connect: { id: role.id } } : undefined,
         dgroupMeetings:
           dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
@@ -159,14 +159,18 @@ export class MembersService {
       const approved = await this.prisma.$transaction(async (tx) => {
         const current = await tx.member.findUnique({
           where: { id },
-          select: { membershipId: true, status: true },
+          select: {
+            membershipId: true,
+            membershipType: true,
+            status: true,
+          },
         });
         if (!current) {
           throw new NotFoundException('Member not found');
         }
 
         const data: Prisma.MemberUpdateInput = { status: 'approved' };
-        if (!current.membershipId) {
+        if (current.membershipType === 'member' && !current.membershipId) {
           const rows = await tx.$queryRaw<Array<{ membershipId: string }>>`
             SELECT tnc_membership_id() AS "membershipId"
           `;

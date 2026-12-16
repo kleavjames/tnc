@@ -49,7 +49,7 @@ export type MeetingInput = {
 
 export type MemberCreate = MemberProfile & { dgroupMeetings: MeetingInput[] };
 
-const MEMBER_STATUSES = ['none', 'pending', 'approved', 'reject'] as const;
+const MEMBER_STATUSES = ['pending', 'approved', 'reject'] as const;
 
 type MemberStatus = (typeof MEMBER_STATUSES)[number];
 

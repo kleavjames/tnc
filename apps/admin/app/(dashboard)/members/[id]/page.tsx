@@ -47,7 +47,7 @@ export default async function MemberPage({
   }
 
   const pending = member.status === "pending";
-  const notAMember = member.status === "none";
+  const notAMember = member.membershipType === "dgroup";
   const activeTab =
     tab === "dgroup" || (tab === "glc" && !notAMember) ? tab : "personal";
 
@@ -81,7 +81,7 @@ export default async function MemberPage({
             </div>
             <p className="text-muted-foreground">
               {member.membershipId ??
-                (member.status === "none"
+                (member.membershipType === "dgroup"
                   ? "Not a member"
                   : "Pending registration")}
             </p>
