@@ -238,13 +238,13 @@ export function MembersView({
             <TableHeader>
               <TableRow>
                 <TableHead className="font-bold text-muted-foreground">
-                  Membership ID
-                </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
                   Name
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
                   DGroup
+                </TableHead>
+                <TableHead className="font-bold text-muted-foreground">
+                  Membership ID
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
                   Mobile
@@ -269,15 +269,15 @@ export function MembersView({
                     router.push(`/members/${member.id}`);
                   }}
                 >
-                  <TableCell className="font-medium">
-                    {member.membershipId ?? "—"}
-                  </TableCell>
                   <TableCell>
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {memberName(member)}
                     </span>
                   </TableCell>
                   <TableCell>{dgroupStatus(member)}</TableCell>
+                  <TableCell className="font-medium">
+                    {member.membershipId ?? "—"}
+                  </TableCell>
                   <TableCell>{member.mobileNumber}</TableCell>
                   <TableCell>{member.email ?? "—"}</TableCell>
                   <TableCell onClick={(event) => event.stopPropagation()}>

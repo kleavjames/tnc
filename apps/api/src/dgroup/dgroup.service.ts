@@ -87,31 +87,32 @@ export class DgroupService {
     const data = parseMeetingCreate(body);
     const leader = await this.prisma.member.findUnique({
       where: { id: data.leaderId },
-      select: { id: true, isDgroupLeader: true },
+      select: { id: true },
     });
     if (!leader) {
       throw new NotFoundException('Member not found');
     }
-    if (!leader.isDgroupLeader) {
-      throw new BadRequestException(
-        'Only a dgroup leader can create a meeting.',
-      );
-    }
-    return this.prisma.dgroupMeeting.create({
-      data: {
-        name: data.name,
-        description: data.description,
-        days: data.days,
-        time: data.time,
-        leaderId: leader.id,
-      },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        days: true,
-        time: true,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      await tx.member.update({
+        where: { id: leader.id },
+        data: { isDgroupLeader: true },
+      });
+      return tx.dgroupMeeting.create({
+        data: {
+          name: data.name,
+          description: data.description,
+          days: data.days,
+          time: data.time,
+          leaderId: leader.id,
+        },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          days: true,
+          time: true,
+        },
+      });
     });
   }
 

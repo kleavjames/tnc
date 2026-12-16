@@ -111,7 +111,6 @@ export default async function MemberPage({
           <TabsContent value="dgroup" className="max-w-5xl">
             <DgroupMeetingsPanel
               leaderId={member.id}
-              canCreate={member.isDgroupLeader}
               meetings={meetings}
               attended={attended}
             />

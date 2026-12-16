@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { DgroupService } from './dgroup.service.js';
 
 function service(prisma: object) {
@@ -51,31 +47,36 @@ function assignPrisma(
 }
 
 describe('DgroupService', () => {
-  it('creates a meeting for a dgroup leader', async () => {
+  it('creates a meeting and marks the member as a dgroup leader', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'meet2' });
-    await service({
-      member: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: 'leader',
-          isDgroupLeader: true,
-        }),
-      },
-      dgroupMeeting: { create },
-    }).createMeeting({
-      leaderId: ' leader ',
+    const update = vi.fn().mockResolvedValue({ id: 'm2' });
+    await service(
+      withTransaction({
+        member: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'm2' }),
+          update,
+        },
+        dgroupMeeting: { create },
+      }),
+    ).createMeeting({
+      leaderId: ' m2 ',
       name: ' Youth ',
       description: ' Friday group ',
       days: ['friday', 'monday', 'friday'],
       time: '19:00',
     });
 
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'm2' },
+      data: { isDgroupLeader: true },
+    });
     expect(create).toHaveBeenCalledWith({
       data: {
         name: 'Youth',
         description: 'Friday group',
         days: ['monday', 'friday'],
         time: '19:00',
-        leaderId: 'leader',
+        leaderId: 'm2',
       },
       select: {
         id: true,
@@ -85,27 +86,6 @@ describe('DgroupService', () => {
         time: true,
       },
     });
-  });
-
-  it('rejects a meeting for a member who is not a dgroup leader', async () => {
-    const create = vi.fn();
-    await expect(
-      service({
-        member: {
-          findUnique: vi.fn().mockResolvedValue({
-            id: 'm2',
-            isDgroupLeader: false,
-          }),
-        },
-        dgroupMeeting: { create },
-      }).createMeeting({
-        leaderId: 'm2',
-        name: 'Youth',
-        days: ['friday'],
-        time: '19:00',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(create).not.toHaveBeenCalled();
   });
 
   it('rejects a meeting when the leader is missing', async () => {
