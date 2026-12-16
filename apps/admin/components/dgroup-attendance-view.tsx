@@ -25,7 +25,11 @@ import {
 } from "@repo/ui/components/table";
 import { ChoiceGroup } from "@repo/ui/choice-group";
 import { cn } from "@repo/ui/lib/utils";
-import type { DgroupPerson, DgroupRoster } from "@/lib/dgroup-types";
+import type {
+  DgroupAttendee,
+  DgroupPerson,
+  DgroupRoster,
+} from "@/lib/dgroup-types";
 import {
   defaultYear,
   monthsForYear,
@@ -274,7 +278,94 @@ function DgroupTable({
     attended: boolean,
   ) => void;
 }) {
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [results, setResults] = React.useState<DgroupAttendee[]>([]);
+  const [searching, setSearching] = React.useState(false);
+  const [addingId, setAddingId] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const requestId = React.useRef(0);
   const people = rosterRows(roster);
+  const nameWidth = `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`;
+  const text = query.trim();
+  const showAddEmpty =
+    text.length > 0 && !searching && results.length === 0 && !error;
+
+  React.useEffect(() => {
+    const id = requestId.current + 1;
+    requestId.current = id;
+    if (!text) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void fetch(
+        `/api/dgroup/available-members?search=${encodeURIComponent(text)}&meetingId=${encodeURIComponent(roster.id)}`,
+      )
+        .then(async (response) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          if (!response.ok) {
+            throw new Error(
+              await readError(response, "Could not search members."),
+            );
+          }
+          const body: unknown = await response.json();
+          setResults(parseResults(body));
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          setResults([]);
+          setError(
+            err instanceof Error ? err.message : "Could not search members.",
+          );
+        })
+        .finally(() => {
+          if (requestId.current === id) {
+            setSearching(false);
+          }
+        });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [roster.id, text]);
+
+  async function add(member: DgroupAttendee) {
+    setAddingId(member.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(roster.id)}/members`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ memberId: member.id }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not add this member."),
+        );
+      }
+      setQuery("");
+      setResults([]);
+      toast.success(`${memberName(member)} added to this meeting.`);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not add this member.",
+      );
+    } finally {
+      setAddingId(null);
+    }
+  }
 
   return (
     <section className="flex flex-col gap-3">
@@ -308,6 +399,78 @@ function DgroupTable({
                   </span>
                 </TableHead>
               ))}
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(nameWidth)}
+                className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
+              >
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    disabled={addingId !== null}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Search names..."
+                    aria-label="Search members"
+                    className="bg-card pl-8"
+                  />
+                  {results.length > 0 || showAddEmpty || error ? (
+                    <div className="absolute top-full right-0 left-0 z-40 mt-1 rounded-md border bg-card px-3 py-2 shadow-sm">
+                      {error ? (
+                        <p className="text-sm text-destructive" role="alert">
+                          {error}
+                        </p>
+                      ) : null}
+                      {searching ? (
+                        <p className="text-sm text-muted-foreground">
+                          Searching...
+                        </p>
+                      ) : null}
+                      {showAddEmpty ? (
+                        <p className="text-sm text-muted-foreground">
+                          No available members match this search.
+                        </p>
+                      ) : null}
+                      {results.length > 0 ? (
+                        <ul className="flex flex-col gap-1">
+                          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                            Add to meeting
+                          </p>
+                          {results.map((member) => (
+                            <li key={member.id}>
+                              <button
+                                type="button"
+                                className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
+                                disabled={addingId !== null}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => void add(member)}
+                              >
+                                <span className="font-medium">
+                                  {memberName(member)}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {member.membershipId ?? "No ID yet"}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </TableHead>
+              {columns.length > 0 ? (
+                <TableHead
+                  colSpan={columns.length}
+                  className="border-b bg-primary/15"
+                />
+              ) : null}
             </TableRow>
             <TableRow className="hover:bg-transparent">
               <TableHead
@@ -524,6 +687,34 @@ function isChecked(
 
 function attendancePath(meetingId: string): string {
   return `/api/dgroup/meetings/${encodeURIComponent(meetingId)}/attendance`;
+}
+
+function parseResults(value: unknown): DgroupAttendee[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") {
+      return [];
+    }
+    const record = item as Record<string, unknown>;
+    if (
+      typeof record.id !== "string" ||
+      typeof record.firstName !== "string" ||
+      typeof record.lastName !== "string"
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: record.id,
+        firstName: record.firstName,
+        lastName: record.lastName,
+        membershipId:
+          typeof record.membershipId === "string" ? record.membershipId : null,
+      },
+    ];
+  });
 }
 
 async function readError(
