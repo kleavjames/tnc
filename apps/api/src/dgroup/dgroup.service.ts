@@ -254,6 +254,41 @@ export class DgroupService {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
           select: attendeeSelect,
         },
+        invitations: {
+          where: { status: 'pending' },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            member: { select: attendeeSelect },
+          },
+        },
+      },
+    });
+  }
+
+  /** Meetings whose leader is an approved dgroup leader. Public registration search. */
+  async searchLeaderMeetings(search?: unknown) {
+    const text = parseSearch(search);
+    if (!text) {
+      return [];
+    }
+    const match = contains(text);
+    return this.prisma.dgroupMeeting.findMany({
+      where: {
+        leader: {
+          isDgroupLeader: true,
+          status: 'approved',
+          OR: [{ firstName: match }, { lastName: match }],
+        },
+      },
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      take: RESULT_LIMIT,
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: { firstName: true, lastName: true } },
       },
     });
   }

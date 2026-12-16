@@ -43,6 +43,19 @@ const memberSelect = {
     select: { id: true, name: true, description: true, days: true, time: true },
     orderBy: { createdAt: 'asc' },
   },
+  dgroupInvitations: {
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: {
+      status: true,
+      meeting: {
+        select: {
+          name: true,
+          leader: { select: { firstName: true, lastName: true } },
+        },
+      },
+    },
+  },
 } as const satisfies Prisma.MemberSelect;
 
 type MemberRow = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
@@ -104,26 +117,41 @@ export class MembersService {
 
   /** Public registration. Both forms wait for approval. */
   async create(body: unknown) {
-    const { dgroupMeetings, ...profile } = parseMemberCreate(body);
+    const { dgroupMeetings, dgroupMeetingId, ...profile } =
+      parseMemberCreate(body);
     await this.requireBranch(profile.branchId);
     await this.requireUniqueName(profile.firstName, profile.lastName);
+    if (dgroupMeetingId) {
+      await this.requireJoinableMeeting(dgroupMeetingId);
+    }
 
     const role = await this.prisma.role.findUnique({
       where: { name: DEFAULT_ROLE },
       select: { id: true },
     });
 
-    const member = await this.prisma.member.create({
-      data: {
-        ...profile,
-        status: 'pending',
-        roles: role ? { connect: { id: role.id } } : undefined,
-        dgroupMeetings:
-          dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
-      },
-      select: { id: true, membershipId: true, status: true },
+    return this.prisma.$transaction(async (tx) => {
+      const member = await tx.member.create({
+        data: {
+          ...profile,
+          status: 'pending',
+          roles: role ? { connect: { id: role.id } } : undefined,
+          dgroupMeetings:
+            dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
+        },
+        select: { id: true, membershipId: true, status: true },
+      });
+      if (dgroupMeetingId) {
+        await tx.dgroupInvitation.create({
+          data: {
+            meetingId: dgroupMeetingId,
+            memberId: member.id,
+            status: 'pending',
+          },
+        });
+      }
+      return member;
     });
-    return member;
   }
 
   async update(id: string, body: unknown) {
@@ -163,11 +191,17 @@ export class MembersService {
             membershipId: true,
             membershipType: true,
             status: true,
+            dgroupMeetingId: true,
           },
         });
         if (!current) {
           throw new NotFoundException('Member not found');
         }
+
+        const invitation = await tx.dgroupInvitation.findFirst({
+          where: { memberId: id, status: 'pending' },
+          select: { id: true, meetingId: true },
+        });
 
         const data: Prisma.MemberUpdateInput = { status: 'approved' };
         if (current.membershipType === 'member' && !current.membershipId) {
@@ -179,6 +213,24 @@ export class MembersService {
             throw new Error('Could not assign a membership ID');
           }
           data.membershipId = membershipId;
+        }
+
+        if (invitation) {
+          if (current.dgroupMeetingId) {
+            throw new ConflictException(
+              'This member already belongs to a dgroup meeting.',
+            );
+          }
+          const accepted = await tx.dgroupInvitation.updateMany({
+            where: { id: invitation.id, status: 'pending' },
+            data: { status: 'accepted' },
+          });
+          if (accepted.count !== 1) {
+            throw new ConflictException(
+              'This invitation is no longer pending.',
+            );
+          }
+          data.dgroupMeeting = { connect: { id: invitation.meetingId } };
         }
 
         const member = await tx.member.update({
@@ -252,6 +304,23 @@ export class MembersService {
     }
   }
 
+  private async requireJoinableMeeting(meetingId: string) {
+    const meeting = await this.prisma.dgroupMeeting.findUnique({
+      where: { id: meetingId },
+      select: {
+        id: true,
+        leader: { select: { isDgroupLeader: true, status: true } },
+      },
+    });
+    if (
+      !meeting ||
+      !meeting.leader.isDgroupLeader ||
+      meeting.leader.status !== 'approved'
+    ) {
+      throw new BadRequestException('dgroupMeetingId is invalid');
+    }
+  }
+
   private async requireBranch(branchId: string) {
     const branch = await this.prisma.churchBranch.findUnique({
       where: { id: branchId },
@@ -264,10 +333,29 @@ export class MembersService {
 }
 
 function toMember(member: MemberRow) {
+  const { dgroupInvitations, ...rest } = member;
   return {
-    ...member,
+    ...rest,
     birthdate: member.birthdate.toISOString().slice(0, 10),
     createdAt: member.createdAt.toISOString(),
+    dgroupRequest: toDgroupRequest(dgroupInvitations),
+  };
+}
+
+function toDgroupRequest(
+  invitations: MemberRow['dgroupInvitations'] | undefined,
+) {
+  const latest = invitations?.[0];
+  if (!latest || latest.status === 'accepted') {
+    return null;
+  }
+  return {
+    status:
+      latest.status === 'pending'
+        ? ('pending' as const)
+        : ('declined' as const),
+    leaderName: `${latest.meeting.leader.firstName} ${latest.meeting.leader.lastName}`,
+    meetingName: latest.meeting.name,
   };
 }
 

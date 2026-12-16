@@ -35,6 +35,7 @@ import { Modal as ConfirmModal } from "@repo/ui/modal";
 import type {
   AttendedDgroupMeeting,
   DgroupAttendee,
+  DgroupPendingRequest,
   LeaderDgroupMeeting,
 } from "@/lib/dgroup-types";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
@@ -400,6 +401,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
 
   return (
     <section className="flex flex-col gap-3">
+      <PendingRequests meeting={meeting} />
       <div className="relative overflow-hidden rounded-md border bg-card">
         {results.length > 0 || showAddEmpty || error ? (
           <div className="absolute top-[6.65rem] right-0 left-0 z-40 border-b bg-card px-3 py-2 shadow-sm">
@@ -653,6 +655,142 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
         {deleteError ? <p className="text-destructive">{deleteError}</p> : null}
       </ConfirmModal>
     </section>
+  );
+}
+
+function PendingRequests({ meeting }: { meeting: LeaderDgroupMeeting }) {
+  const router = useRouter();
+  const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [rejecting, setRejecting] = React.useState<DgroupPendingRequest | null>(
+    null,
+  );
+  const rejectTarget = React.useRef<DgroupPendingRequest | null>(null);
+  if (rejecting) {
+    rejectTarget.current = rejecting;
+  }
+  const namedReject = rejecting ?? rejectTarget.current;
+
+  async function approve(request: DgroupPendingRequest) {
+    setBusyId(request.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/members/${encodeURIComponent(request.member.id)}/approve`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        setError(
+          await readError(response, "Could not approve this registration."),
+        );
+        return;
+      }
+      toast.success("Registration approved.");
+      router.refresh();
+    } catch {
+      setError("Could not approve this registration.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function reject() {
+    if (!namedReject) {
+      return;
+    }
+    setBusyId(namedReject.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/invitations/${encodeURIComponent(namedReject.id)}/reject`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        setError(await readError(response, "Could not decline this request."));
+        return;
+      }
+      toast.success("Dgroup request declined.");
+      setRejecting(null);
+      router.refresh();
+    } catch {
+      setError("Could not decline this request.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">Pending</h3>
+      {meeting.pending.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No pending requests.</p>
+      ) : (
+        <ul className="flex flex-col divide-y rounded-md border bg-card">
+          {meeting.pending.map((request) => (
+            <li
+              key={request.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+            >
+              <span className="font-medium">{memberName(request.member)}</span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busyId !== null}
+                  onClick={() => void approve(request)}
+                >
+                  Approve
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={busyId !== null}
+                  onClick={() => {
+                    setError(null);
+                    setRejecting(request);
+                  }}
+                >
+                  Reject
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && !rejecting ? (
+        <p className="text-sm text-destructive">{error}</p>
+      ) : null}
+      <ConfirmModal
+        open={rejecting !== null}
+        onOpenChange={(open) => {
+          if (!open && busyId === null) {
+            setRejecting(null);
+            setError(null);
+          }
+        }}
+        icon={<Trash2Icon />}
+        title="Decline dgroup request"
+        description="Their registration stays pending."
+        confirmLabel={busyId ? "Rejecting..." : "Reject"}
+        pending={busyId !== null}
+        onConfirm={() => void reject()}
+      >
+        <p>
+          You are about to decline{" "}
+          <span className="font-semibold text-foreground">
+            “{namedReject ? memberName(namedReject.member) : "this request"}”
+          </span>{" "}
+          for{" "}
+          <span className="font-semibold text-foreground">
+            “{meeting.name}”
+          </span>
+          . They stay on the pending registrations list and are not added to
+          this meeting.
+        </p>
+        {error ? <p className="text-destructive">{error}</p> : null}
+      </ConfirmModal>
+    </div>
   );
 }
 

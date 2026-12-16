@@ -425,6 +425,57 @@ describe('DgroupService', () => {
             membershipId: true,
           },
         },
+        invitations: {
+          where: { status: 'pending' },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            member: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                membershipId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('returns no leader meetings until there is a query', async () => {
+    const findMany = vi.fn();
+    const dgroup = service({ dgroupMeeting: { findMany } });
+
+    await expect(dgroup.searchLeaderMeetings('')).resolves.toEqual([]);
+    await expect(dgroup.searchLeaderMeetings('   ')).resolves.toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('searches meetings led by an approved dgroup leader', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).searchLeaderMeetings(
+      ' ana ',
+    );
+
+    const match = { contains: 'ana', mode: 'insensitive' };
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        leader: {
+          isDgroupLeader: true,
+          status: 'approved',
+          OR: [{ firstName: match }, { lastName: match }],
+        },
+      },
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      take: 8,
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: { firstName: true, lastName: true } },
       },
     });
   });
@@ -823,9 +874,9 @@ describe('DgroupService', () => {
       },
     };
 
-    await expect(service(prisma).deleteMeeting('missing')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service(prisma).deleteMeeting('missing'),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.dgroupMeeting.deleteMany).not.toHaveBeenCalled();
   });
 

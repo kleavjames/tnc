@@ -136,6 +136,9 @@ export function PendingMembersView({ members }: { members: Member[] }) {
                   Branch
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
+                  Dgroup
+                </TableHead>
+                <TableHead className="font-bold text-muted-foreground">
                   Registered
                 </TableHead>
                 <TableHead className="text-right font-bold text-muted-foreground">
@@ -169,6 +172,7 @@ export function PendingMembersView({ members }: { members: Member[] }) {
                   </TableCell>
                   <TableCell>{member.mobileNumber}</TableCell>
                   <TableCell>{branchLabel(member.branch)}</TableCell>
+                  <TableCell>{dgroupRequestLabel(member)}</TableCell>
                   <TableCell>{formatMemberDate(member.createdAt)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
@@ -282,6 +286,7 @@ function MemberPreview({ member }: { member: Member }) {
         <PreviewField label="Mobile" value={member.mobileNumber} />
         <PreviewField label="Email" value={member.email} />
         <PreviewField label="Messenger" value={member.messengerName} />
+        <PreviewField label="Dgroup" value={dgroupRequestLabel(member)} />
       </PreviewSection>
     </div>
   );
@@ -300,6 +305,17 @@ function PreviewSection({
       <dl className="flex flex-col border-t">{children}</dl>
     </section>
   );
+}
+
+function dgroupRequestLabel(member: Member): string {
+  const request = member.dgroupRequest;
+  if (!request) {
+    return "—";
+  }
+  if (request.status === "declined") {
+    return "Declined";
+  }
+  return `${request.leaderName} · ${request.meetingName}`;
 }
 
 function memberAge(birthdate: string): string | null {

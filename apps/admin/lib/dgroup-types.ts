@@ -28,6 +28,11 @@ export type DgroupAttendee = {
   membershipId: string | null;
 };
 
+export type DgroupPendingRequest = {
+  id: string;
+  member: DgroupAttendee;
+};
+
 export type LeaderDgroupMeeting = {
   id: string;
   name: string;
@@ -35,6 +40,7 @@ export type LeaderDgroupMeeting = {
   days: string[];
   time: string;
   members: DgroupAttendee[];
+  pending: DgroupPendingRequest[];
 };
 
 export type AttendedDgroupMeeting = LeaderDgroupMeeting & {

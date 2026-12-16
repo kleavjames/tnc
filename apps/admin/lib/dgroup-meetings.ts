@@ -4,6 +4,7 @@ import type {
   AttendedDgroupMeeting,
   DgroupAttendee,
   DgroupMeetingOption,
+  DgroupPendingRequest,
   DgroupPerson,
   DgroupRoster,
   LeaderDgroupMeeting,
@@ -231,7 +232,33 @@ function leaderMeeting(value: unknown): LeaderDgroupMeeting | null {
     }
     members.push(member);
   }
-  return { ...meeting, description: record.description, members };
+  const pending = pendingRequests(record.invitations);
+  if (!pending) {
+    return null;
+  }
+  return { ...meeting, description: record.description, members, pending };
+}
+
+function pendingRequests(value: unknown): DgroupPendingRequest[] | null {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const pending: DgroupPendingRequest[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      return null;
+    }
+    const record = item as Record<string, unknown>;
+    const member = attendee(record.member);
+    if (typeof record.id !== "string" || !member) {
+      return null;
+    }
+    pending.push({ id: record.id, member });
+  }
+  return pending;
 }
 
 function attendedMeeting(value: unknown): AttendedDgroupMeeting | null {

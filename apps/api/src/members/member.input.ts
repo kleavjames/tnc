@@ -47,7 +47,10 @@ export type MeetingInput = {
   time: string;
 };
 
-export type MemberCreate = MemberProfile & { dgroupMeetings: MeetingInput[] };
+export type MemberCreate = MemberProfile & {
+  dgroupMeetings: MeetingInput[];
+  dgroupMeetingId: string | null;
+};
 
 const MEMBER_STATUSES = ['pending', 'approved', 'reject'] as const;
 
@@ -85,7 +88,11 @@ export function parseMemberCreate(body: unknown): MemberCreate {
     );
   }
 
-  return { ...profile, dgroupMeetings };
+  return {
+    ...profile,
+    dgroupMeetings,
+    dgroupMeetingId: optionalMeetingId(record.dgroupMeetingId),
+  };
 }
 
 /** Only the fields present in the body are returned. */
@@ -177,6 +184,17 @@ function requiredText(value: unknown, field: string): string {
     throw new BadRequestException(`${field} is required`);
   }
   return text;
+}
+
+function optionalMeetingId(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw new BadRequestException('dgroupMeetingId is invalid');
+  }
+  const text = value.trim();
+  return text ? text : null;
 }
 
 function optionalText(value: unknown): string | null {

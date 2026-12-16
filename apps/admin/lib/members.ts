@@ -39,6 +39,11 @@ export type Member = {
     days: string[];
     time: string;
   }[];
+  dgroupRequest: {
+    status: "pending" | "declined";
+    leaderName: string;
+    meetingName: string;
+  } | null;
 };
 
 const STATUSES = new Set<MemberStatus>(["pending", "approved", "reject"]);
@@ -146,6 +151,10 @@ function parseMember(value: unknown): Member | null {
   if (dgroupMeeting === undefined) {
     return null;
   }
+  const dgroupRequest = requestedDgroup(record.dgroupRequest);
+  if (dgroupRequest === undefined) {
+    return null;
+  }
 
   return {
     id: record.id,
@@ -170,6 +179,7 @@ function parseMember(value: unknown): Member | null {
     roles: roleNames(record.roles),
     dgroupMeeting,
     dgroupMeetings: meetings(record.dgroupMeetings),
+    dgroupRequest,
   };
 }
 
@@ -233,6 +243,30 @@ function isBranch(value: unknown): value is Member["branch"] {
 
 function optionalText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
+}
+
+function requestedDgroup(
+  value: unknown,
+): Member["dgroupRequest"] | undefined {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+  const request = value as Record<string, unknown>;
+  if (
+    (request.status !== "pending" && request.status !== "declined") ||
+    typeof request.leaderName !== "string" ||
+    typeof request.meetingName !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    status: request.status,
+    leaderName: request.leaderName,
+    meetingName: request.meetingName,
+  };
 }
 
 function attendedMeeting(value: unknown): Member["dgroupMeeting"] | undefined {
