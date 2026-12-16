@@ -44,7 +44,7 @@ import {
   TableRow,
 } from "@repo/ui/components/table";
 import { ChoiceGroup } from "@repo/ui/choice-group";
-import { branchLabel, labelize, memberName } from "../lib/member-display";
+import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
 
 const ALL = "all";
@@ -244,13 +244,13 @@ export function MembersView({
                   Name
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
+                  DGroup
+                </TableHead>
+                <TableHead className="font-bold text-muted-foreground">
                   Mobile
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
                   Email
-                </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
-                  Branch
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
                   Actions
@@ -275,16 +275,11 @@ export function MembersView({
                   <TableCell>
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {memberName(member)}
-                      {member.status === "none" ? (
-                        <Badge variant="tertiary">
-                          {labelize(member.status)}
-                        </Badge>
-                      ) : null}
                     </span>
                   </TableCell>
+                  <TableCell>{dgroupStatus(member)}</TableCell>
                   <TableCell>{member.mobileNumber}</TableCell>
                   <TableCell>{member.email ?? "—"}</TableCell>
-                  <TableCell>{branchLabel(member.branch)}</TableCell>
                   <TableCell onClick={(event) => event.stopPropagation()}>
                     <MemberActions member={member} />
                   </TableCell>
@@ -534,6 +529,28 @@ function FilterGroup<T extends string>({
         onChange={onChange}
       />
     </div>
+  );
+}
+
+function dgroupStatus(member: Member): React.ReactNode {
+  if (member.isDgroupLeader) {
+    return (
+      <span className="text-xs bg-primary text-white px-2 py-1 rounded-md">
+        Leader
+      </span>
+    );
+  }
+  if (member.dgroupMeeting) {
+    return (
+      <span className="text-xs bg-foreground text-background px-2 py-1 rounded-md">
+        Member
+      </span>
+    );
+  }
+  return (
+    <span className="text-xs bg-muted text-muted-foreground px-2 py-1 rounded-md">
+      None
+    </span>
   );
 }
 
