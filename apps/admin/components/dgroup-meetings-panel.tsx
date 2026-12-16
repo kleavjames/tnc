@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PlusIcon, SearchIcon, UserMinusIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, Trash2Icon, UserMinusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
@@ -18,6 +18,11 @@ import {
   TableRow,
 } from "@repo/ui/components/table";
 import { Textarea } from "@repo/ui/components/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@repo/ui/components/tooltip";
 import {
   Modal,
   ModalContent,
@@ -104,9 +109,13 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const [removing, setRemoving] = React.useState<DgroupAttendee | null>(null);
   const [pendingRemove, setPendingRemove] = React.useState(false);
   const [removeError, setRemoveError] = React.useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [pendingDelete, setPendingDelete] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const requestId = React.useRef(0);
-  const busy = addingId !== null || pendingRemove;
+  const busy = addingId !== null || pendingRemove || pendingDelete;
+  const hasMembers = meeting.members.length > 0;
 
   const schedule = [
     meeting.days.map(labelize).join(", "),
@@ -209,6 +218,41 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
     }
   }
 
+  function onDeleteOpenChange(open: boolean) {
+    if (pendingDelete) {
+      return;
+    }
+    setConfirmDelete(open);
+    if (!open) {
+      setDeleteError(null);
+    }
+  }
+
+  async function removeMeeting() {
+    setPendingDelete(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(meeting.id)}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not delete this meeting."),
+        );
+      }
+      toast.success(`${meeting.name} deleted.`);
+      setConfirmDelete(false);
+      router.refresh();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete this meeting.",
+      );
+    } finally {
+      setPendingDelete(false);
+    }
+  }
+
   async function remove() {
     if (!removing) {
       return;
@@ -293,16 +337,27 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                 style={lockedColumn(TABLE_WIDTH)}
                 className="border-r border-b border-foreground bg-foreground text-background p-4"
               >
-                <div className="flex flex-row items-center justify-between gap-1">
-                  <div>
-                    <span className="text-sm font-bold tracking-[0.16em] uppercase">
-                      {meeting.name}
-                    </span>
-                    {meeting.description ? (
-                      <p className="text-xs text-neutral-400">
-                        {meeting.description}
-                      </p>
-                    ) : null}
+                <div className="flex flex-row items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <DeleteMeetingButton
+                      meetingName={meeting.name}
+                      disabled={hasMembers || busy}
+                      blocked={hasMembers}
+                      onDelete={() => {
+                        setDeleteError(null);
+                        setConfirmDelete(true);
+                      }}
+                    />
+                    <div className="min-w-0">
+                      <span className="text-sm font-bold tracking-[0.16em] uppercase">
+                        {meeting.name}
+                      </span>
+                      {meeting.description ? (
+                        <p className="text-xs text-neutral-400">
+                          {meeting.description}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
                   {schedule ? (
                     <span className="mt-1 block text-xs font-normal tracking-normal text-background/75 normal-case">
@@ -464,7 +519,68 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
         </p>
         {removeError ? <p className="text-destructive">{removeError}</p> : null}
       </ConfirmModal>
+
+      <ConfirmModal
+        open={confirmDelete}
+        onOpenChange={onDeleteOpenChange}
+        icon={<Trash2Icon />}
+        title="Delete meeting"
+        description="This cannot be undone."
+        confirmLabel={pendingDelete ? "Deleting..." : "Delete"}
+        pending={pendingDelete}
+        onConfirm={() => void removeMeeting()}
+      >
+        <p>
+          You are about to delete{" "}
+          <span className="font-semibold text-foreground">
+            “{meeting.name}”
+          </span>
+          . This meeting will be removed for good.
+        </p>
+        {deleteError ? <p className="text-destructive">{deleteError}</p> : null}
+      </ConfirmModal>
     </section>
+  );
+}
+
+function DeleteMeetingButton({
+  meetingName,
+  disabled,
+  blocked,
+  onDelete,
+}: {
+  meetingName: string;
+  disabled: boolean;
+  blocked: boolean;
+  onDelete: () => void;
+}) {
+  const button = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      disabled={disabled}
+      aria-label={`Delete ${meetingName}`}
+      className="text-background hover:bg-background/15 hover:text-background"
+      onClick={onDelete}
+    >
+      <Trash2Icon />
+    </Button>
+  );
+
+  if (!blocked) {
+    return button;
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span className="inline-flex">{button}</span>}
+      />
+      <TooltipContent>
+        This meeting still has members. Remove them before deleting it.
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

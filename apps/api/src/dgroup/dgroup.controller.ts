@@ -32,6 +32,11 @@ export class DgroupController {
     return this.dgroup.createMeeting(body);
   }
 
+  @Delete('meetings/:meetingId')
+  deleteMeeting(@Param('meetingId') meetingId: string) {
+    return this.dgroup.deleteMeeting(meetingId);
+  }
+
   @Get('available-members')
   availableMembers(@Query('search') search?: string) {
     return this.dgroup.availableMembers(search);

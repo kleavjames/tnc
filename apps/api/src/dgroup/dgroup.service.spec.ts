@@ -652,6 +652,52 @@ describe('DgroupService', () => {
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
   });
 
+  it('deletes a meeting that has no members', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(meeting),
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    await expect(service(prisma).deleteMeeting('meet1')).resolves.toEqual({
+      deleted: true,
+    });
+    expect(prisma.dgroupMeeting.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'meet1', members: { none: {} } },
+    });
+  });
+
+  it('rejects a delete when the meeting still has members', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(meeting),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+
+    await expect(service(prisma).deleteMeeting('meet1')).rejects.toThrow(
+      'This meeting still has members. Remove them before deleting it.',
+    );
+    expect(prisma.dgroupMeeting.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'meet1', members: { none: {} } },
+    });
+  });
+
+  it('rejects a delete when the meeting is missing', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        deleteMany: vi.fn(),
+      },
+    };
+
+    await expect(service(prisma).deleteMeeting('missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.dgroupMeeting.deleteMany).not.toHaveBeenCalled();
+  });
+
   it('rejects an unassign when the member is not in that meeting', async () => {
     const prisma = {
       dgroupMeeting: { findUnique: vi.fn().mockResolvedValue(meeting) },

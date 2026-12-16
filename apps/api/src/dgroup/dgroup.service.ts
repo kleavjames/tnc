@@ -277,6 +277,20 @@ export class DgroupService {
     return { removed: true };
   }
 
+  /** Deletes a meeting only when nobody is assigned to it. */
+  async deleteMeeting(meetingId: string) {
+    await this.requireMeeting(meetingId);
+    const deleted = await this.prisma.dgroupMeeting.deleteMany({
+      where: { id: meetingId, members: { none: {} } },
+    });
+    if (deleted.count !== 1) {
+      throw new ConflictException(
+        'This meeting still has members. Remove them before deleting it.',
+      );
+    }
+    return { deleted: true };
+  }
+
   async invite(meetingId: string, body: unknown) {
     const memberId = parseMemberId(body);
     const meeting = await this.requireMeeting(meetingId);
