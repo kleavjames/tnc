@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { SearchIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Checkbox } from "@repo/ui/components/checkbox";
+import { Input } from "@repo/ui/components/input";
 import {
   Table,
   TableBody,
@@ -47,9 +49,11 @@ export function DgroupAttendanceView({
 }) {
   const years = yearsThrough(currentYear);
   const [year, setYear] = React.useState(defaultYear(currentYear));
+  const [query, setQuery] = React.useState("");
   const [checks, setChecks] = React.useState<Record<string, boolean>>({});
   const months = monthsForYear(year);
   const columns = weekColumns(months);
+  const visible = rosters.filter((roster) => matchesRoster(roster, query));
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
@@ -64,26 +68,40 @@ export function DgroupAttendanceView({
         </p>
       </div>
 
-      {years.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-            Year
-          </p>
-          <ChoiceGroup
-            id="dgroup-year"
-            label="Year"
-            value={String(year)}
-            options={years.map((item) => ({
-              value: String(item),
-              label: String(item),
-            }))}
-            onChange={(value) => {
-              const next = Number(value);
-              if (years.includes(next)) {
-                setYear(next);
-              }
-            }}
-          />
+      {rosters.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="relative w-full max-w-sm">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search people or dgroups..."
+              aria-label="Search people or dgroups"
+              className="bg-card pl-8"
+            />
+          </div>
+          {years.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                Year
+              </p>
+              <ChoiceGroup
+                id="dgroup-year"
+                label="Year"
+                value={String(year)}
+                options={years.map((item) => ({
+                  value: String(item),
+                  label: String(item),
+                }))}
+                onChange={(value) => {
+                  const next = Number(value);
+                  if (years.includes(next)) {
+                    setYear(next);
+                  }
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -91,9 +109,13 @@ export function DgroupAttendanceView({
         <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
           No dgroups yet.
         </p>
+      ) : visible.length === 0 ? (
+        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+          No dgroups match this search.
+        </p>
       ) : (
         <div className="flex flex-col gap-8">
-          {rosters.map((roster) => (
+          {visible.map((roster) => (
             <DgroupTable
               key={roster.id}
               roster={roster}
@@ -300,6 +322,20 @@ function DgroupTable({
         </Table>
       </div>
     </section>
+  );
+}
+
+function matchesRoster(roster: DgroupRoster, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+  if (roster.name.toLowerCase().includes(normalized)) {
+    return true;
+  }
+  const people = [roster.leader, ...roster.members];
+  return people.some((person) =>
+    memberName(person).toLowerCase().includes(normalized),
   );
 }
 
