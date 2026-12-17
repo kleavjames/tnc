@@ -33,7 +33,7 @@ import { BrandMark } from "./brand-mark";
 
 function sidebarNavItemClassName(isActive: boolean) {
   return cn(
-    "rounded-md px-2 py-2.5 transition-colors",
+    "rounded-md px-2 py-2.5 transition-colors group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0",
     isActive
       ? "bg-sidebar-primary text-sidebar-primary-foreground"
       : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -64,10 +64,13 @@ export function AppSidebar() {
   const pathname = usePathname();
 
   return (
-    <Sidebar variant="inset" collapsible="offcanvas">
-      <SidebarHeader>
-        <Link href="/articles" className="px-2 py-1.5">
-          <BrandMark />
+    <Sidebar variant="inset" collapsible="icon">
+      <SidebarHeader className="group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
+        <Link
+          href="/articles"
+          className="px-2 py-1.5 group-data-[collapsible=icon]:px-0"
+        >
+          <BrandMark className="group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>div]:hidden" />
         </Link>
       </SidebarHeader>
 
@@ -75,7 +78,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupLabel>Content</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu className="px-1">
+            <SidebarMenu className="px-1 group-data-[collapsible=icon]:px-0">
               {contentItems.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -110,7 +113,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupLabel>Church</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu className="px-1">
+            <SidebarMenu className="px-1 group-data-[collapsible=icon]:px-0">
               {churchItems.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -141,7 +144,7 @@ export function AppSidebar() {
       <SidebarSeparator />
 
       <SidebarFooter>
-        <SidebarMenu className="px-1">
+        <SidebarMenu className="px-1 group-data-[collapsible=icon]:px-0">
           {/* <SidebarMenuItem className={sidebarNavItemClassName(false)}>
             <SidebarMenuButton className={sidebarProfileButtonClassName}>
               <Avatar className="shrink-0">

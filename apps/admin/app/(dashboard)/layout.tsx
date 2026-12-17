@@ -29,7 +29,7 @@ export default async function DashboardLayout({
       <SessionWatcher expiresAt={result.session.expiresAt} />
       <AppSidebar />
       <SidebarInset className="min-w-0 bg-card">
-        <header className="flex h-12 items-center gap-2 px-4 md:hidden">
+        <header className="flex h-12 items-center gap-2 px-4">
           <SidebarTrigger />
         </header>
         {children}
