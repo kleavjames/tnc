@@ -12,11 +12,17 @@ export type DgroupPerson = {
   attendedDates: string[];
 };
 
+export type DgroupBranch = {
+  id: string;
+  branch: string;
+};
+
 export type DgroupRoster = {
   id: string;
   name: string;
   days: string[];
   time: string;
+  branch: DgroupBranch;
   leader: DgroupPerson;
   members: DgroupPerson[];
 };

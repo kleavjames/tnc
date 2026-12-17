@@ -23,15 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@repo/ui/components/tooltip";
-import {
-  Modal,
-  ModalContent,
-  ModalDescription,
-  ModalFooter,
-  ModalHeader,
-  ModalTitle,
-} from "@repo/ui/components/modal";
-import { Modal as ConfirmModal } from "@repo/ui/modal";
+import { Modal } from "@repo/ui/modal";
 import type {
   AttendedDgroupMeeting,
   DgroupAttendee,
@@ -419,7 +411,7 @@ function AttendedMeetingTable({
         </Table>
       </div>
 
-      <ConfirmModal
+      <Modal
         open={confirmLeave}
         onOpenChange={onLeaveOpenChange}
         icon={<UserMinusIcon />}
@@ -437,7 +429,7 @@ function AttendedMeetingTable({
           . They can join a dgroup meeting again later.
         </p>
         {leaveError ? <p className="text-destructive">{leaveError}</p> : null}
-      </ConfirmModal>
+      </Modal>
     </section>
   );
 }
@@ -838,7 +830,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
             : `Showing ${meeting.members.length} members`}
       </p>
 
-      <ConfirmModal
+      <Modal
         open={removing !== null}
         onOpenChange={onRemoveOpenChange}
         icon={<UserMinusIcon />}
@@ -861,9 +853,9 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
           meeting again.
         </p>
         {removeError ? <p className="text-destructive">{removeError}</p> : null}
-      </ConfirmModal>
+      </Modal>
 
-      <ConfirmModal
+      <Modal
         open={confirmDelete}
         onOpenChange={onDeleteOpenChange}
         icon={<Trash2Icon />}
@@ -881,7 +873,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
           . This meeting will be removed for good.
         </p>
         {deleteError ? <p className="text-destructive">{deleteError}</p> : null}
-      </ConfirmModal>
+      </Modal>
     </section>
   );
 }
@@ -989,7 +981,7 @@ function PendingRequests({ meeting }: { meeting: LeaderDgroupMeeting }) {
       {error && !rejecting ? (
         <p className="text-sm text-destructive">{error}</p>
       ) : null}
-      <ConfirmModal
+      <Modal
         open={rejecting !== null}
         onOpenChange={(open) => {
           if (!open && busyId === null) {
@@ -1017,7 +1009,7 @@ function PendingRequests({ meeting }: { meeting: LeaderDgroupMeeting }) {
           this meeting.
         </p>
         {error ? <p className="text-destructive">{error}</p> : null}
-      </ConfirmModal>
+      </Modal>
     </div>
   );
 }
@@ -1096,8 +1088,7 @@ function CreateMeetingDialog({
     }
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (!name.trim()) {
       setError("Meeting name is required.");
       return;
@@ -1145,102 +1136,88 @@ function CreateMeetingDialog({
   }
 
   return (
-    <Modal open={open} onOpenChange={handleOpenChange}>
-      <ModalContent className="sm:max-w-lg">
-        <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
-          <ModalHeader>
-            <ModalTitle>Create dgroup meeting</ModalTitle>
-            <ModalDescription>
-              Add a meeting this member will lead. Members can be added after it
-              is created.
-            </ModalDescription>
-          </ModalHeader>
+    <Modal
+      open={open}
+      onOpenChange={handleOpenChange}
+      icon={<PlusIcon />}
+      title="Create dgroup meeting"
+      description="Add a meeting this member will lead. Members can be added after it is created."
+      confirmLabel={saving ? "Creating..." : "Create meeting"}
+      confirmVariant="default"
+      pending={saving}
+      onConfirm={() => void submit()}
+    >
+      <div className="flex flex-col gap-4 text-foreground">
+        <div className="grid gap-2">
+          <Label htmlFor="dgroup-meeting-name">Meeting name</Label>
+          <Input
+            id="dgroup-meeting-name"
+            value={name}
+            disabled={saving}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="dgroup-meeting-name">Meeting name</Label>
-            <Input
-              id="dgroup-meeting-name"
-              value={name}
-              disabled={saving}
-              onChange={(event) => setName(event.target.value)}
-            />
+        <div className="grid gap-2">
+          <Label htmlFor="dgroup-meeting-description">Description</Label>
+          <Textarea
+            id="dgroup-meeting-description"
+            value={description}
+            disabled={saving}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label id="dgroup-meeting-days">Days</Label>
+          <div
+            role="group"
+            aria-labelledby="dgroup-meeting-days"
+            className="flex flex-wrap gap-2"
+          >
+            {WEEKDAYS.map((day) => {
+              const selected = days.includes(day.value);
+              return (
+                <Button
+                  key={day.value}
+                  type="button"
+                  size="sm"
+                  variant={selected ? "default" : "outline"}
+                  aria-pressed={selected}
+                  disabled={saving}
+                  className="rounded-full px-3"
+                  onClick={() =>
+                    setDays((current) =>
+                      selected
+                        ? current.filter((item) => item !== day.value)
+                        : [...current, day.value],
+                    )
+                  }
+                >
+                  {day.label}
+                </Button>
+              );
+            })}
           </div>
+        </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="dgroup-meeting-description">Description</Label>
-            <Textarea
-              id="dgroup-meeting-description"
-              value={description}
-              disabled={saving}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
+        <div className="grid gap-2">
+          <Label htmlFor="dgroup-meeting-time">Time</Label>
+          <Input
+            id="dgroup-meeting-time"
+            type="time"
+            value={time}
+            disabled={saving}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </div>
 
-          <div className="grid gap-2">
-            <Label id="dgroup-meeting-days">Days</Label>
-            <div
-              role="group"
-              aria-labelledby="dgroup-meeting-days"
-              className="flex flex-wrap gap-2"
-            >
-              {WEEKDAYS.map((day) => {
-                const selected = days.includes(day.value);
-                return (
-                  <Button
-                    key={day.value}
-                    type="button"
-                    size="sm"
-                    variant={selected ? "default" : "outline"}
-                    aria-pressed={selected}
-                    disabled={saving}
-                    className="rounded-full px-3"
-                    onClick={() =>
-                      setDays((current) =>
-                        selected
-                          ? current.filter((item) => item !== day.value)
-                          : [...current, day.value],
-                      )
-                    }
-                  >
-                    {day.label}
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="dgroup-meeting-time">Time</Label>
-            <Input
-              id="dgroup-meeting-time"
-              type="time"
-              value={time}
-              disabled={saving}
-              onChange={(event) => setTime(event.target.value)}
-            />
-          </div>
-
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          <ModalFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving}
-              onClick={() => handleOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Creating..." : "Create meeting"}
-            </Button>
-          </ModalFooter>
-        </form>
-      </ModalContent>
+        {error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </Modal>
   );
 }

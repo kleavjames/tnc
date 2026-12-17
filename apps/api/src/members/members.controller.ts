@@ -21,6 +21,12 @@ export class MembersController {
     return this.members.create(body);
   }
 
+  @Post('accepted')
+  @UseGuards(AuthGuard)
+  createAccepted(@Body() body: unknown) {
+    return this.members.createAccepted(body);
+  }
+
   @Get()
   @UseGuards(AuthGuard)
   list(

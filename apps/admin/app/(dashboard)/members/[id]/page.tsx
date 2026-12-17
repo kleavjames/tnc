@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
-import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import {
   Tabs,
@@ -12,12 +11,10 @@ import {
 } from "@repo/ui/components/tabs";
 import { DgroupMeetingsPanel } from "@/components/dgroup-meetings-panel";
 import { GlcMemberView } from "@/components/glc-member-view";
+import { MemberOfficialStatus } from "@/components/member-official-status";
 import { MemberPersonalTab } from "@/components/member-personal-tab";
-import {
-  getAttendedMeeting,
-  listLeaderMeetings,
-} from "@/lib/dgroup-meetings";
-import { labelize, memberName } from "@/lib/member-display";
+import { getAttendedMeeting, listLeaderMeetings } from "@/lib/dgroup-meetings";
+import { memberName } from "@/lib/member-display";
 import { listChurchBranches } from "@/lib/church-branches";
 import { getGlcProgress } from "@/lib/glc";
 import { getMember, type Member } from "@/lib/members";
@@ -75,16 +72,12 @@ export default async function MemberPage({
               <h1 className="text-3xl font-bold tracking-tight">
                 {memberName(member)}
               </h1>
-              <Badge variant={pending ? "secondary" : "default"}>
-                {pending ? "Pending" : labelize(member.status)}
-              </Badge>
             </div>
-            <p className="text-muted-foreground">
-              {member.membershipId ??
-                (member.membershipType === "dgroup"
-                  ? "Not a member"
-                  : "Pending registration")}
-            </p>
+            <MemberOfficialStatus
+              memberId={member.id}
+              membershipId={member.membershipId}
+              membershipType={member.membershipType}
+            />
           </div>
         </header>
 
@@ -92,9 +85,7 @@ export default async function MemberPage({
           <TabsList variant="line" className="max-w-5xl gap-2">
             <TabsTrigger value="personal">Personal Information</TabsTrigger>
             <TabsTrigger value="dgroup">Dgroup Meetings</TabsTrigger>
-            {notAMember ? null : (
-              <TabsTrigger value="glc">GLC Progress</TabsTrigger>
-            )}
+            <TabsTrigger value="glc">GLC Progress</TabsTrigger>
           </TabsList>
 
           <TabsContent
@@ -116,11 +107,9 @@ export default async function MemberPage({
             />
           </TabsContent>
 
-          {notAMember ? null : (
-            <TabsContent value="glc" className="max-w-5xl">
-              <GlcMemberView memberId={member.id} progress={progress} />
-            </TabsContent>
-          )}
+          <TabsContent value="glc" className="max-w-5xl">
+            <GlcMemberView memberId={member.id} progress={progress} />
+          </TabsContent>
         </Tabs>
       </div>
     </div>

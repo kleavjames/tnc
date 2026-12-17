@@ -49,12 +49,19 @@ export type GlcAttendanceLevel = {
   books: GlcAttendanceBook[];
 };
 
+export type GlcAttendanceLeader = {
+  id: string;
+  firstName: string;
+  lastName: string;
+};
+
 export type GlcAttendanceMember = {
   id: string;
   firstName: string;
   lastName: string;
   branch: { id: string; name: string; branch: string };
   attendedSessionIds: string[];
+  leader: GlcAttendanceLeader | null;
 };
 
 export type GlcAttendance = {

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { SearchIcon, UserPlusIcon } from "lucide-react";
+import { SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@repo/ui/modal";
 import {
@@ -11,6 +11,9 @@ import {
   type DropdownIndicatorProps,
   type StylesConfig,
 } from "@repo/ui/components/react-select";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import { cn } from "@repo/ui/lib/utils";
 import { labelize, memberName } from "../lib/member-display";
 
 export type LeaderMeetingHit = {
@@ -42,6 +45,7 @@ export function AssignDgroupDialog({
   const router = useRouter();
   const [joiningId, setJoiningId] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<LeaderOption | null>(null);
+  const [browseOpen, setBrowseOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const searchTimer = React.useRef<number | null>(null);
   const requestSeq = React.useRef(0);
@@ -112,8 +116,13 @@ export function AssignDgroupDialog({
     if (joiningId) {
       return;
     }
+    if (!next && browseOpen) {
+      setBrowseOpen(false);
+      return;
+    }
     onOpenChange(next);
     if (!next) {
+      setBrowseOpen(false);
       setSelected(null);
       setError(null);
     }
@@ -156,31 +165,193 @@ export function AssignDgroupDialog({
       }}
     >
       <div className="flex flex-col gap-3 text-foreground">
-        <AsyncSelect
-          inputId={`assign-dgroup-${member.id}`}
-          instanceId={`assign-dgroup-${member.id}`}
-          aria-label="Search dgroup leaders"
-          aria-invalid={error ? true : undefined}
-          placeholder="Search a dgroup leader"
-          value={selected}
-          isDisabled={joiningId !== null}
-          isClearable
-          cacheOptions={false}
-          filterOption={null}
-          loadOptions={loadOptions}
-          styles={leaderSelectStyles(error !== null)}
-          components={{ DropdownIndicator: LeaderSearchIndicator }}
-          loadingMessage={() => "Searching..."}
-          noOptionsMessage={({ inputValue }) =>
-            inputValue.trim()
-              ? "No dgroup leaders match this search."
-              : "Type to search a dgroup leader."
-          }
-          onChange={(option) => {
-            setSelected(option);
+        <div className="flex items-center gap-2">
+          <div className="flex-1">
+            <AsyncSelect
+              inputId={`assign-dgroup-${member.id}`}
+              instanceId={`assign-dgroup-${member.id}`}
+              aria-label="Search dgroup leaders"
+              aria-invalid={error ? true : undefined}
+              placeholder="Search a dgroup leader"
+              value={selected}
+              isDisabled={joiningId !== null}
+              isClearable
+              cacheOptions={false}
+              filterOption={null}
+              loadOptions={loadOptions}
+              styles={leaderSelectStyles(error !== null)}
+              components={{ DropdownIndicator: LeaderSearchIndicator }}
+              loadingMessage={() => "Searching..."}
+              noOptionsMessage={({ inputValue }) =>
+                inputValue.trim()
+                  ? "No dgroup leaders match this search."
+                  : "Type to search a dgroup leader."
+              }
+              onChange={(option) => {
+                setSelected(option);
+                setError(null);
+              }}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="self-start"
+            disabled={joiningId !== null}
+            onClick={() => setBrowseOpen(true)}
+          >
+            See All
+          </Button>
+        </div>
+        {error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <LeaderDirectoryDialog
+          open={browseOpen}
+          initialId={selected?.value ?? null}
+          onOpenChange={setBrowseOpen}
+          onSelect={(meeting) => {
+            setSelected(toLeaderOption(meeting));
             setError(null);
           }}
         />
+      </div>
+    </Modal>
+  );
+}
+
+function LeaderDirectoryDialog({
+  open,
+  initialId,
+  onOpenChange,
+  onSelect,
+}: {
+  open: boolean;
+  initialId: string | null;
+  onOpenChange: (open: boolean) => void;
+  onSelect: (meeting: LeaderMeetingHit) => void;
+}) {
+  const [meetings, setMeetings] = React.useState<LeaderMeetingHit[]>([]);
+  const [query, setQuery] = React.useState("");
+  const [pickedId, setPickedId] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const controller = new AbortController();
+    setQuery("");
+    setPickedId(initialId);
+    setError(null);
+    setLoading(true);
+    void fetchAllLeaderMeetings(controller.signal)
+      .then((rows) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setMeetings(rows);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setMeetings([]);
+        setError(
+          err instanceof Error ? err.message : "Could not load dgroup leaders.",
+        );
+        setLoading(false);
+      });
+    return () => controller.abort();
+  }, [open, initialId]);
+
+  const visible = React.useMemo(() => {
+    const text = query.trim().toLowerCase();
+    if (!text) {
+      return meetings;
+    }
+    return meetings.filter((meeting) =>
+      leaderMeetingLabel(meeting).toLowerCase().includes(text),
+    );
+  }, [meetings, query]);
+
+  const picked = meetings.find((meeting) => meeting.id === pickedId) ?? null;
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      icon={<UsersIcon />}
+      title="Dgroup leaders"
+      description="Choose a leader. Select adds them to the assign field."
+      confirmLabel="Select"
+      confirmVariant="default"
+      size="lg"
+      onConfirm={() => {
+        if (loading) {
+          setError("Leaders are still loading.");
+          return;
+        }
+        if (!picked) {
+          setError("Choose a dgroup leader.");
+          return;
+        }
+        onSelect(picked);
+        onOpenChange(false);
+      }}
+    >
+      <div className="flex flex-col gap-3 text-foreground">
+        <Input
+          value={query}
+          placeholder="Search dgroup leaders"
+          aria-label="Filter dgroup leaders"
+          disabled={loading}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div
+          role="listbox"
+          aria-label="Dgroup leaders"
+          className="flex max-h-[32rem] flex-col gap-1 overflow-y-auto"
+        >
+          {loading ? (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              Loading leaders...
+            </p>
+          ) : error && meetings.length === 0 ? null : visible.length === 0 ? (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              {meetings.length === 0
+                ? "No dgroup leaders yet."
+                : "No dgroup leaders match this search."}
+            </p>
+          ) : (
+            visible.map((meeting) => {
+              const isPicked = meeting.id === pickedId;
+              return (
+                <button
+                  key={meeting.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isPicked}
+                  className={cn(
+                    "rounded-md px-3 py-2 text-left text-sm text-foreground",
+                    isPicked ? "bg-muted" : "hover:bg-muted/60",
+                  )}
+                  onClick={() => {
+                    setPickedId(meeting.id);
+                    setError(null);
+                  }}
+                >
+                  {leaderMeetingLabel(meeting)}
+                </button>
+              );
+            })
+          )}
+        </div>
         {error ? (
           <p className="text-sm text-destructive" role="alert">
             {error}
@@ -338,6 +509,18 @@ function toLeaderOption(meeting: LeaderMeetingHit): LeaderOption {
     label: leaderMeetingLabel(meeting),
     meeting,
   };
+}
+
+async function fetchAllLeaderMeetings(
+  signal: AbortSignal,
+): Promise<LeaderMeetingHit[]> {
+  const response = await fetch("/api/dgroup/leader-directory", { signal });
+  if (!response.ok) {
+    throw new Error(
+      await readError(response, "Could not load dgroup leaders."),
+    );
+  }
+  return parseLeaderMeetings(await response.json());
 }
 
 async function fetchLeaderOptions(text: string): Promise<LeaderOption[]> {

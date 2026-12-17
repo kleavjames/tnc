@@ -27,6 +27,11 @@ export class DgroupController {
     return this.dgroup.listMeetings(leaderId);
   }
 
+  @Get('leader-directory')
+  listLeaderMeetings() {
+    return this.dgroup.listLeaderMeetings();
+  }
+
   @Get('attended-meeting')
   attendedMeeting(@Query('memberId') memberId?: string) {
     return this.dgroup.attendedMeeting(memberId);
