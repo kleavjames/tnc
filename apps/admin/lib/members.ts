@@ -40,6 +40,7 @@ export type Member = {
     time: string;
   }[];
   dgroupRequest: {
+    id: string;
     status: "pending" | "declined";
     leaderName: string;
     meetingName: string;
@@ -245,9 +246,7 @@ function optionalText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
-function requestedDgroup(
-  value: unknown,
-): Member["dgroupRequest"] | undefined {
+function requestedDgroup(value: unknown): Member["dgroupRequest"] | undefined {
   if (value === undefined || value === null) {
     return null;
   }
@@ -256,6 +255,8 @@ function requestedDgroup(
   }
   const request = value as Record<string, unknown>;
   if (
+    typeof request.id !== "string" ||
+    !request.id ||
     (request.status !== "pending" && request.status !== "declined") ||
     typeof request.leaderName !== "string" ||
     typeof request.meetingName !== "string"
@@ -263,6 +264,7 @@ function requestedDgroup(
     return undefined;
   }
   return {
+    id: request.id,
     status: request.status,
     leaderName: request.leaderName,
     meetingName: request.meetingName,

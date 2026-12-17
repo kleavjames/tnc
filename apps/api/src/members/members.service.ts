@@ -47,6 +47,7 @@ const memberSelect = {
     orderBy: { createdAt: 'desc' },
     take: 1,
     select: {
+      id: true,
       status: true,
       meeting: {
         select: {
@@ -350,6 +351,7 @@ function toDgroupRequest(
     return null;
   }
   return {
+    id: latest.id,
     status:
       latest.status === 'pending'
         ? ('pending' as const)
