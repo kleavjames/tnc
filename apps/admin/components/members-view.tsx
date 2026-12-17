@@ -3,7 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MoreHorizontalIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import {
+  MoreHorizontalIcon,
+  SearchIcon,
+  Trash2Icon,
+  UserPlusIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -25,6 +30,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@repo/ui/components/input-group";
+import { Input } from "@repo/ui/components/input";
 import { Modal } from "@repo/ui/modal";
 import {
   Pagination,
@@ -44,7 +50,7 @@ import {
   TableRow,
 } from "@repo/ui/components/table";
 import { ChoiceGroup } from "@repo/ui/choice-group";
-import { branchLabel, memberName } from "../lib/member-display";
+import { branchLabel, labelize, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
 
 const ALL = "all";
@@ -86,7 +92,6 @@ export function MembersView({
   members: Member[];
   pendingCount: number;
 }) {
-  const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [branchId, setBranchId] = React.useState(ALL);
   const [gender, setGender] =
@@ -259,31 +264,7 @@ export function MembersView({
             </TableHeader>
             <TableBody>
               {pageMembers.map((member) => (
-                <TableRow
-                  key={member.id}
-                  className="group cursor-pointer"
-                  onClick={() => {
-                    if (window.getSelection()?.toString()) {
-                      return;
-                    }
-                    router.push(`/members/${member.id}`);
-                  }}
-                >
-                  <TableCell>
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      {memberName(member)}
-                    </span>
-                  </TableCell>
-                  <TableCell>{dgroupStatus(member)}</TableCell>
-                  <TableCell className="font-medium">
-                    {member.membershipId ?? "—"}
-                  </TableCell>
-                  <TableCell>{member.mobileNumber}</TableCell>
-                  <TableCell>{member.email ?? "—"}</TableCell>
-                  <TableCell onClick={(event) => event.stopPropagation()}>
-                    <MemberActions member={member} />
-                  </TableCell>
-                </TableRow>
+                <MemberRow key={member.id} member={member} />
               ))}
             </TableBody>
           </Table>
@@ -323,12 +304,58 @@ export function MembersView({
   );
 }
 
-function MemberActions({ member }: { member: Member }) {
+function MemberRow({ member }: { member: Member }) {
+  const router = useRouter();
+  const [assignOpen, setAssignOpen] = React.useState(false);
+  const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
+
+  return (
+    <TableRow
+      className="group cursor-pointer"
+      onClick={() => {
+        if (window.getSelection()?.toString()) {
+          return;
+        }
+        router.push(`/members/${member.id}`);
+      }}
+    >
+      <TableCell>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {memberName(member)}
+        </span>
+      </TableCell>
+      <TableCell>{dgroupStatus(member, () => setAssignOpen(true))}</TableCell>
+      <TableCell className="font-medium">
+        {member.membershipId ?? "—"}
+      </TableCell>
+      <TableCell>{member.mobileNumber}</TableCell>
+      <TableCell>{member.email ?? "—"}</TableCell>
+      <TableCell onClick={(event) => event.stopPropagation()}>
+        <MemberActions
+          member={member}
+          assignOpen={canAssignDgroup ? assignOpen : false}
+          onAssignOpenChange={setAssignOpen}
+        />
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function MemberActions({
+  member,
+  assignOpen,
+  onAssignOpenChange,
+}: {
+  member: Member;
+  assignOpen: boolean;
+  onAssignOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const name = memberName(member);
+  const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
 
   function onOpenChange(open: boolean) {
     if (deleting) {
@@ -384,6 +411,13 @@ function MemberActions({ member }: { member: Member }) {
         </p>
         {error ? <p className="text-destructive">{error}</p> : null}
       </Modal>
+      {canAssignDgroup ? (
+        <AssignDgroupDialog
+          member={member}
+          open={assignOpen}
+          onOpenChange={onAssignOpenChange}
+        />
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
           <MoreHorizontalIcon />
@@ -396,6 +430,11 @@ function MemberActions({ member }: { member: Member }) {
             >
               Edit
             </DropdownMenuItem>
+            {canAssignDgroup ? (
+              <DropdownMenuItem onClick={() => onAssignOpenChange(true)}>
+                Assign dgroup
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               variant="destructive"
               onClick={() => setConfirmOpen(true)}
@@ -418,6 +457,213 @@ function MemberActions({ member }: { member: Member }) {
         </DropdownMenuContent>
       </DropdownMenu>
     </>
+  );
+}
+
+type LeaderMeetingHit = {
+  id: string;
+  name: string;
+  days: string[];
+  time: string;
+  leaderFirstName: string;
+  leaderLastName: string;
+};
+
+function AssignDgroupDialog({
+  member,
+  open,
+  onOpenChange,
+}: {
+  member: Member;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [results, setResults] = React.useState<LeaderMeetingHit[]>([]);
+  const [searching, setSearching] = React.useState(false);
+  const [joiningId, setJoiningId] = React.useState<string | null>(null);
+  const [selected, setSelected] = React.useState<LeaderMeetingHit | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const requestId = React.useRef(0);
+
+  React.useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const text = query.trim();
+    const id = requestId.current + 1;
+    requestId.current = id;
+    if (!text) {
+      setResults([]);
+      setSearching(false);
+      setError(null);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void fetch(
+        `/api/dgroup/leader-meetings?search=${encodeURIComponent(text)}`,
+      )
+        .then(async (response) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          if (!response.ok) {
+            throw new Error(
+              await readError(response, "Could not search dgroup leaders."),
+            );
+          }
+          setResults(parseLeaderMeetings(await response.json()));
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          setResults([]);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not search dgroup leaders.",
+          );
+        })
+        .finally(() => {
+          if (requestId.current === id) {
+            setSearching(false);
+          }
+        });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [open, query]);
+
+  function handleOpenChange(next: boolean) {
+    if (joiningId) {
+      return;
+    }
+    onOpenChange(next);
+    if (!next) {
+      setQuery("");
+      setResults([]);
+      setSelected(null);
+      setError(null);
+      setSearching(false);
+    }
+  }
+
+  async function assign(meeting: LeaderMeetingHit) {
+    setJoiningId(meeting.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(meeting.id)}/members`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ memberId: member.id }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not assign this dgroup."),
+        );
+      }
+      toast.success(`${memberName(member)} assigned to ${meeting.name}.`);
+      setQuery("");
+      setResults([]);
+      setSelected(null);
+      onOpenChange(false);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not assign this dgroup.",
+      );
+    } finally {
+      setJoiningId(null);
+    }
+  }
+
+  const text = query.trim();
+  const showEmpty =
+    text.length > 0 && !searching && results.length === 0 && !error;
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={handleOpenChange}
+      icon={<UserPlusIcon />}
+      title="Assign dgroup"
+      description={`Search a dgroup leader to assign ${memberName(member)}.`}
+      confirmLabel={joiningId ? "Assigning..." : "Assign"}
+      confirmVariant="default"
+      pending={joiningId !== null}
+      onConfirm={() => {
+        if (!selected) {
+          setError("Choose a dgroup leader.");
+          return;
+        }
+        void assign(selected);
+      }}
+    >
+      <div className="flex flex-col gap-3 text-foreground">
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            disabled={joiningId !== null}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelected(null);
+            }}
+            placeholder="Search a dgroup leader"
+            aria-label="Search dgroup leaders"
+            className="bg-card pl-8"
+          />
+        </div>
+        {error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {searching ? (
+          <p className="text-sm text-muted-foreground">Searching...</p>
+        ) : null}
+        {showEmpty ? (
+          <p className="text-sm text-muted-foreground">
+            No dgroup leaders match this search.
+          </p>
+        ) : null}
+        {results.length > 0 ? (
+          <ul className="flex max-h-64 flex-col overflow-y-auto rounded-md border">
+            {results.map((meeting) => {
+              const active = selected?.id === meeting.id;
+              return (
+                <li key={meeting.id} className="border-b last:border-b-0">
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    className={
+                      active
+                        ? "w-full bg-muted px-3 py-2 text-left text-sm"
+                        : "w-full px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
+                    }
+                    disabled={joiningId !== null}
+                    onClick={() => {
+                      setSelected(meeting);
+                      setError(null);
+                    }}
+                  >
+                    {leaderMeetingLabel(meeting)}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </Modal>
   );
 }
 
@@ -532,7 +778,7 @@ function FilterGroup<T extends string>({
   );
 }
 
-function dgroupStatus(member: Member): React.ReactNode {
+function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
   if (member.isDgroupLeader) {
     return (
       <span className="text-xs bg-primary text-white px-2 py-1 rounded-md">
@@ -548,9 +794,16 @@ function dgroupStatus(member: Member): React.ReactNode {
     );
   }
   return (
-    <span className="text-xs bg-muted text-muted-foreground px-2 py-1 rounded-md">
-      None
-    </span>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={(event) => {
+        event.stopPropagation();
+        onAssign();
+      }}
+    >
+      Assign dgroup
+    </Button>
   );
 }
 
@@ -629,4 +882,81 @@ function emptyMembersMessage(
     return "No members match this search.";
   }
   return "No members match these filters.";
+}
+
+function leaderMeetingLabel(meeting: LeaderMeetingHit): string {
+  const leader = `${meeting.leaderFirstName} ${meeting.leaderLastName}`.trim();
+  const days = meeting.days.map(labelize).filter(Boolean).join(", ");
+  return [leader, meeting.name, days, formatTime(meeting.time)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function formatTime(value: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match) {
+    return value;
+  }
+  const hour = Number(match[1]);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${match[2]} ${suffix}`;
+}
+
+function parseLeaderMeetings(value: unknown): LeaderMeetingHit[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") {
+      return [];
+    }
+    const record = item as Record<string, unknown>;
+    const leader = record.leader;
+    if (
+      typeof record.id !== "string" ||
+      typeof record.name !== "string" ||
+      typeof record.time !== "string" ||
+      !leader ||
+      typeof leader !== "object"
+    ) {
+      return [];
+    }
+    const person = leader as Record<string, unknown>;
+    if (
+      typeof person.firstName !== "string" ||
+      typeof person.lastName !== "string"
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: record.id,
+        name: record.name,
+        time: record.time,
+        days: Array.isArray(record.days)
+          ? record.days.filter((day): day is string => typeof day === "string")
+          : [],
+        leaderFirstName: person.firstName,
+        leaderLastName: person.lastName,
+      },
+    ];
+  });
+}
+
+async function readError(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === "string" && body.message) {
+      return body.message;
+    }
+    if (Array.isArray(body.message)) {
+      return body.message.join(", ");
+    }
+  } catch {
+    // status line only
+  }
+  return fallback;
 }
