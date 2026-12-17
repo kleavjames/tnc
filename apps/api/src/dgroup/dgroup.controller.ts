@@ -60,6 +60,11 @@ export class DgroupController {
     return this.dgroup.assign(meetingId, body);
   }
 
+  @Post('meetings/:meetingId/pending-requests')
+  requestPending(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.requestPending(meetingId, body);
+  }
+
   @Delete('meetings/:meetingId/members/:memberId')
   unassign(
     @Param('meetingId') meetingId: string,

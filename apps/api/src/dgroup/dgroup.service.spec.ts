@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { DgroupService } from './dgroup.service.js';
 
 function service(prisma: object) {
@@ -652,6 +656,117 @@ describe('DgroupService', () => {
     });
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
     expect(result.status).toBe('pending');
+  });
+
+  it('records a pending dgroup request without assigning the meeting', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'inv2',
+      meetingId: 'meet1',
+      memberId: 'm2',
+      status: 'pending',
+    });
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'meet1',
+          leader: { isDgroupLeader: true, status: 'approved' },
+        }),
+      },
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'm2',
+          status: 'pending',
+          dgroupMeetingId: null,
+          dgroupInvitations: [],
+        }),
+      },
+      dgroupInvitation: { create },
+    };
+
+    const result = await service(prisma).requestPending('meet1', {
+      memberId: ' m2 ',
+    });
+
+    expect(prisma.dgroupMeeting.findUnique).toHaveBeenCalledWith({
+      where: { id: 'meet1' },
+      select: {
+        id: true,
+        leader: { select: { isDgroupLeader: true, status: true } },
+      },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: { meetingId: 'meet1', memberId: 'm2', status: 'pending' },
+      select: { id: true, meetingId: true, memberId: true, status: true },
+    });
+    expect(result.status).toBe('pending');
+  });
+
+  it.each([
+    [
+      'approved',
+      {
+        id: 'm2',
+        status: 'approved',
+        dgroupMeetingId: null,
+        dgroupInvitations: [],
+      },
+      ConflictException,
+      'pending registration',
+    ],
+    [
+      'already invited',
+      {
+        id: 'm2',
+        status: 'pending',
+        dgroupMeetingId: null,
+        dgroupInvitations: [{ id: 'inv' }],
+      },
+      ConflictException,
+      'pending dgroup invitation',
+    ],
+  ])(
+    'rejects a pending request when the member is %s',
+    async (_label, member, error, message) => {
+      const create = vi.fn();
+      const prisma = {
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leader: { isDgroupLeader: true, status: 'approved' },
+          }),
+        },
+        member: { findUnique: vi.fn().mockResolvedValue(member) },
+        dgroupInvitation: { create },
+      };
+
+      await expect(
+        service(prisma).requestPending('meet1', { memberId: 'm2' }),
+      ).rejects.toBeInstanceOf(error);
+      await expect(
+        service(prisma).requestPending('meet1', { memberId: 'm2' }),
+      ).rejects.toThrow(message);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects a pending request when the meeting cannot be joined', async () => {
+    const create = vi.fn();
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'meet1',
+          leader: { isDgroupLeader: false, status: 'approved' },
+        }),
+      },
+      member: { findUnique: vi.fn() },
+      dgroupInvitation: { create },
+    };
+
+    await expect(
+      service(prisma).requestPending('meet1', { memberId: 'm2' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.member.findUnique).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('turns a second pending invite into a conflict', async () => {

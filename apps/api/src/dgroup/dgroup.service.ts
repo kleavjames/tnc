@@ -364,6 +364,47 @@ export class DgroupService {
     return { deleted: true };
   }
 
+  /** Pending registration asks to join. Approval later accepts and assigns. */
+  async requestPending(meetingId: string, body: unknown) {
+    const memberId = parseMemberId(body);
+    const meeting = await this.requireLedMeeting(meetingId);
+    const member = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: {
+        id: true,
+        status: true,
+        dgroupMeetingId: true,
+        dgroupInvitations: {
+          where: { status: 'pending' },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+    if (member.status !== 'pending') {
+      throw new ConflictException(
+        'Only a pending registration can request a dgroup.',
+      );
+    }
+    if (member.dgroupMeetingId) {
+      throw new ConflictException(
+        'This member already belongs to a dgroup meeting.',
+      );
+    }
+    if (member.dgroupInvitations.length > 0) {
+      throw new ConflictException(
+        'This member already has a pending dgroup invitation.',
+      );
+    }
+    return this.prisma.dgroupInvitation.create({
+      data: { meetingId: meeting.id, memberId, status: 'pending' },
+      select: { id: true, meetingId: true, memberId: true, status: true },
+    });
+  }
+
   async invite(meetingId: string, body: unknown) {
     const memberId = parseMemberId(body);
     const meeting = await this.requireMeeting(meetingId);
@@ -436,6 +477,24 @@ export class DgroupService {
       }
       return { ...invitation, status: 'rejected' as const };
     });
+  }
+
+  private async requireLedMeeting(meetingId: string) {
+    const meeting = await this.prisma.dgroupMeeting.findUnique({
+      where: { id: meetingId },
+      select: {
+        id: true,
+        leader: { select: { isDgroupLeader: true, status: true } },
+      },
+    });
+    if (
+      !meeting ||
+      !meeting.leader.isDgroupLeader ||
+      meeting.leader.status !== 'approved'
+    ) {
+      throw new BadRequestException('This dgroup meeting cannot be joined.');
+    }
+    return meeting;
   }
 
   private async requireMeeting(meetingId: string) {

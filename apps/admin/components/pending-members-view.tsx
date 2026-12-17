@@ -22,6 +22,10 @@ import {
 } from "../lib/member-display";
 import type { Member } from "../lib/members";
 import { toast } from "sonner";
+import {
+  AssignDgroupDialog,
+  requestPendingDgroup,
+} from "./assign-dgroup-dialog";
 
 type Decision = "approve" | "reject";
 
@@ -36,6 +40,8 @@ export function PendingMembersView({ members }: { members: Member[] }) {
   const namedReject = rejecting ?? rejectTarget.current;
   const [busy, setBusy] = React.useState<Decision | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [assigning, setAssigning] = React.useState<Member | null>(null);
+  const [assignOpen, setAssignOpen] = React.useState(false);
 
   function openMember(member: Member) {
     if (busy) {
@@ -172,7 +178,23 @@ export function PendingMembersView({ members }: { members: Member[] }) {
                   </TableCell>
                   <TableCell>{member.mobileNumber}</TableCell>
                   <TableCell>{branchLabel(member.branch)}</TableCell>
-                  <TableCell>{dgroupRequestLabel(member)}</TableCell>
+                  <TableCell>
+                    {member.dgroupRequest?.status === "declined" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          setAssigning(member);
+                          setAssignOpen(true);
+                        }}
+                      >
+                        Assign dgroup
+                      </Button>
+                    ) : (
+                      dgroupRequestLabel(member)
+                    )}
+                  </TableCell>
                   <TableCell>{formatMemberDate(member.createdAt)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
@@ -262,6 +284,15 @@ export function PendingMembersView({ members }: { members: Member[] }) {
         </p>
         {error ? <p className="text-destructive">{error}</p> : null}
       </Modal>
+
+      {assigning ? (
+        <AssignDgroupDialog
+          member={assigning}
+          open={assignOpen}
+          onOpenChange={setAssignOpen}
+          onAssign={(meeting) => requestPendingDgroup(assigning.id, meeting.id)}
+        />
+      ) : null}
     </div>
   );
 }
