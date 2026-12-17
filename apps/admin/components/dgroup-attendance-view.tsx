@@ -43,6 +43,7 @@ import { labelize, memberName } from "@/lib/member-display";
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
 const PAGE_SIZE = 10;
+const ALL_BRANCHES = "all";
 const LEADER_CELL =
   "bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] group-hover:bg-[color-mix(in_oklab,var(--primary)_18%,var(--card))]";
 
@@ -66,13 +67,23 @@ export function DgroupAttendanceView({
   const topRef = React.useRef<HTMLDivElement>(null);
   const [year, setYear] = React.useState(defaultYear(currentYear));
   const [query, setQuery] = React.useState("");
+  const [branchId, setBranchId] = React.useState(ALL_BRANCHES);
   const [page, setPage] = React.useState(1);
   const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
   const [savingKey, setSavingKey] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const months = monthsForYear(year);
   const columns = weekColumns(months);
-  const visible = rosters.filter((roster) => matchesRoster(roster, query));
+  const branches = branchOptions(rosters);
+  const selectedBranch = branches.some((branch) => branch.value === branchId)
+    ? branchId
+    : ALL_BRANCHES;
+  const visible = rosters.filter(
+    (roster) =>
+      (selectedBranch === ALL_BRANCHES ||
+        roster.branch.id === selectedBranch) &&
+      matchesRoster(roster, query),
+  );
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * PAGE_SIZE;
@@ -136,8 +147,7 @@ export function DgroupAttendanceView({
         </p>
         <h1 className="text-3xl font-bold tracking-tight">DGroups</h1>
         <p className="text-sm text-muted-foreground">
-          Weekly attendance for each dgroup leader and the members who belong to
-          them.
+          Weekly attendance for the members in each dgroup.
         </p>
       </div>
 
@@ -156,28 +166,50 @@ export function DgroupAttendanceView({
               className="bg-card pl-8"
             />
           </div>
-          {years.length > 1 ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                Year
-              </p>
-              <ChoiceGroup
-                id="dgroup-year"
-                label="Year"
-                value={String(year)}
-                options={years.map((item) => ({
-                  value: String(item),
-                  label: String(item),
-                }))}
-                onChange={(value) => {
-                  const next = Number(value);
-                  if (years.includes(next)) {
-                    setYear(next);
-                  }
-                }}
-              />
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-6">
+            {branches.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                  Branch
+                </p>
+                <ChoiceGroup
+                  id="dgroup-branch"
+                  label="Branch"
+                  value={selectedBranch}
+                  options={[
+                    { value: ALL_BRANCHES, label: "All" },
+                    ...branches,
+                  ]}
+                  onChange={(value) => {
+                    setBranchId(value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            ) : null}
+            {years.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                  Year
+                </p>
+                <ChoiceGroup
+                  id="dgroup-year"
+                  label="Year"
+                  value={String(year)}
+                  options={years.map((item) => ({
+                    value: String(item),
+                    label: String(item),
+                  }))}
+                  onChange={(value) => {
+                    const next = Number(value);
+                    if (years.includes(next)) {
+                      setYear(next);
+                    }
+                  }}
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -193,7 +225,9 @@ export function DgroupAttendanceView({
         </p>
       ) : visible.length === 0 ? (
         <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
-          No dgroups match this search.
+          {query.trim() && selectedBranch === ALL_BRANCHES
+            ? "No dgroups match this search."
+            : "No dgroups match these filters."}
         </p>
       ) : (
         <div className="flex flex-col gap-8">
@@ -415,7 +449,7 @@ function DgroupTable({
                       setQuery(event.target.value);
                       setError(null);
                     }}
-                    placeholder="Search names..."
+                    placeholder="Search members to add in dgroup..."
                     aria-label="Search members"
                     className="bg-card pl-8"
                   />
@@ -507,13 +541,13 @@ function DgroupTable({
           </TableHeader>
           <TableBody>
             {people.map((person) => {
+              const total = columns.length;
               const checked = countChecked(
                 roster.id,
                 person,
                 columns,
                 overrides,
               );
-              const total = columns.length;
               const percent =
                 total === 0 ? 0 : Math.round((checked / total) * 100);
               return (
@@ -564,17 +598,19 @@ function DgroupTable({
                         : "bg-card group-hover:bg-muted/50",
                     )}
                   >
-                    <div className="flex w-full flex-col gap-1">
-                      <span className="text-sm font-medium">
-                        {checked}/{total}
-                      </span>
-                      <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                        <span
-                          className="block h-full rounded-full bg-primary"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </span>
-                    </div>
+                    {person.leader ? null : (
+                      <div className="flex w-full flex-col gap-1">
+                        <span className="text-sm font-medium">
+                          {checked}/{total}
+                        </span>
+                        <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                          <span
+                            className="block h-full rounded-full bg-primary"
+                            style={{ width: `${percent}%` }}
+                          />
+                        </span>
+                      </div>
+                    )}
                   </TableCell>
                   {columns.map((column) => {
                     const key = checkKey(roster.id, person.id, column.week.id);
@@ -591,25 +627,27 @@ function DgroupTable({
                           column.lastInMonth && "border-r",
                         )}
                       >
-                        <div className="flex justify-center">
-                          <Checkbox
-                            checked={isChecked(
-                              roster.id,
-                              person,
-                              column.week,
-                              overrides,
-                            )}
-                            disabled={savingKey === key}
-                            aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
-                            onCheckedChange={(value) =>
-                              onCheckedChange(
-                                person.id,
+                        {person.leader ? null : (
+                          <div className="flex justify-center">
+                            <Checkbox
+                              checked={isChecked(
+                                roster.id,
+                                person,
                                 column.week,
-                                value === true,
-                              )
-                            }
-                          />
-                        </div>
+                                overrides,
+                              )}
+                              disabled={savingKey === key}
+                              aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
+                              onCheckedChange={(value) =>
+                                onCheckedChange(
+                                  person.id,
+                                  column.week,
+                                  value === true,
+                                )
+                              }
+                            />
+                          </div>
+                        )}
                       </TableCell>
                     );
                   })}
@@ -621,6 +659,18 @@ function DgroupTable({
       </div>
     </section>
   );
+}
+
+function branchOptions(
+  rosters: DgroupRoster[],
+): { value: string; label: string }[] {
+  const byId = new Map<string, string>();
+  for (const roster of rosters) {
+    byId.set(roster.branch.id, roster.branch.branch);
+  }
+  return [...byId.entries()]
+    .map(([value, label]) => ({ value, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 function matchesRoster(roster: DgroupRoster, query: string): boolean {

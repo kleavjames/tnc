@@ -142,6 +142,18 @@ describe('parseMemberUpdate', () => {
       BadRequestException,
     );
   });
+
+  it('accepts a membership type change', () => {
+    expect(parseMemberUpdate({ membershipType: 'member' })).toEqual({
+      membershipType: 'member',
+    });
+  });
+
+  it('rejects an unknown membership type', () => {
+    expect(() => parseMemberUpdate({ membershipType: 'guest' })).toThrow(
+      BadRequestException,
+    );
+  });
 });
 
 describe('parseMemberFilters', () => {

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type {
   AttendedDgroupMeeting,
   DgroupAttendee,
+  DgroupBranch,
   DgroupMeetingOption,
   DgroupPendingRequest,
   DgroupPerson,
@@ -129,11 +130,13 @@ function parseRoster(value: unknown): DgroupRoster | null {
   }
   const record = value as Record<string, unknown>;
   const leader = person(record.leader);
+  const branch = rosterBranch(record.branch);
   if (
     typeof record.id !== "string" ||
     typeof record.name !== "string" ||
     typeof record.time !== "string" ||
     !leader ||
+    !branch ||
     !Array.isArray(record.members)
   ) {
     return null;
@@ -151,9 +154,21 @@ function parseRoster(value: unknown): DgroupRoster | null {
     name: record.name,
     time: record.time,
     days: stringList(record.days),
+    branch,
     leader,
     members,
   };
+}
+
+function rosterBranch(value: unknown): DgroupBranch | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string" || typeof record.branch !== "string") {
+    return null;
+  }
+  return { id: record.id, branch: record.branch };
 }
 
 function person(value: unknown): DgroupPerson | null {

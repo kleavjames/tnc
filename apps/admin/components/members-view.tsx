@@ -48,8 +48,11 @@ import {
   AssignDgroupDialog,
   assignMemberToMeeting,
 } from "./assign-dgroup-dialog";
+import { CreateMemberDialog } from "./create-member-dialog";
+import type { ChurchBranch } from "../lib/church-branches";
 import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
+import { Separator } from "@repo/ui/components/separator";
 
 const ALL = "all";
 
@@ -86,11 +89,14 @@ type PageSize = (typeof PAGE_SIZES)[number];
 export function MembersView({
   members,
   pendingCount,
+  churchBranches: directoryBranches,
 }: {
   members: Member[];
   pendingCount: number;
+  churchBranches: ChurchBranch[];
 }) {
   const [query, setQuery] = React.useState("");
+  const [createOpen, setCreateOpen] = React.useState(false);
   const [branchId, setBranchId] = React.useState(ALL);
   const [gender, setGender] =
     React.useState<(typeof GENDERS)[number]["value"]>(ALL);
@@ -133,18 +139,35 @@ export function MembersView({
           </p>
           <h1 className="text-3xl font-bold tracking-tight">Members</h1>
         </div>
-        <Button
-          size="lg"
-          className="shrink-0"
-          nativeButton={false}
-          render={<Link href="/members/pending" />}
-        >
-          Pending registrations
-          {pendingCount > 0 ? (
-            <Badge variant="secondary">{pendingCount}</Badge>
-          ) : null}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            size="lg"
+            className="shrink-0"
+            variant="outline"
+            onClick={() => setCreateOpen(true)}
+          >
+            Create member
+          </Button>
+          <Button
+            size="lg"
+            className="shrink-0"
+            nativeButton={false}
+            render={<Link href="/members/pending" />}
+          >
+            Pending registrations
+            {pendingCount > 0 ? (
+              <Badge variant="secondary">{pendingCount}</Badge>
+            ) : null}
+          </Button>
+        </div>
       </div>
+
+      <CreateMemberDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        branches={directoryBranches}
+      />
 
       {members.length > 0 ? (
         <Card>
@@ -434,12 +457,6 @@ function MemberActions({
                 Assign dgroup
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setConfirmOpen(true)}
-            >
-              Delete
-            </DropdownMenuItem>
             {member.membershipType === "dgroup" ? null : (
               <DropdownMenuItem
                 onClick={() => router.push(`/members/${member.id}?tab=glc`)}
@@ -451,6 +468,13 @@ function MemberActions({
               onClick={() => router.push(`/members/${member.id}?tab=dgroup`)}
             >
               DGroups
+            </DropdownMenuItem>
+            <Separator className="my-1" />
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => setConfirmOpen(true)}
+            >
+              Delete
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

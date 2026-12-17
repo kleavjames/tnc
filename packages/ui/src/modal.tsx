@@ -24,6 +24,7 @@ export function Modal({
   onConfirm,
   secondaryAction,
   pending = false,
+  size = "md",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +42,7 @@ export function Modal({
     disabled?: boolean;
   };
   pending?: boolean;
+  size?: "md" | "lg";
 }) {
   return (
     <Dialog
@@ -54,7 +56,11 @@ export function Modal({
     >
       <DialogContent
         showCloseButton={false}
-        className="gap-0 overflow-visible bg-background p-0 sm:max-w-md"
+        className={
+          size === "lg"
+            ? "gap-0 overflow-visible bg-background p-0 sm:max-w-2xl"
+            : "gap-0 overflow-visible bg-background p-0 sm:max-w-md"
+        }
       >
         <DialogHeader className="flex-row items-center gap-4 rounded-t-xl bg-primary px-6 py-5 text-primary-foreground">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15 [&_svg]:size-5">
