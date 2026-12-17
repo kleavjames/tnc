@@ -29,6 +29,11 @@ const rosterPersonSelect = {
   lastName: true,
 } as const;
 
+const rosterLeaderSelect = {
+  ...rosterPersonSelect,
+  branch: { select: { id: true, branch: true } },
+} as const;
+
 const contains = (search: string) =>
   ({ contains: search, mode: 'insensitive' }) as const;
 
@@ -124,7 +129,7 @@ export class DgroupService {
         name: true,
         days: true,
         time: true,
-        leader: { select: rosterPersonSelect },
+        leader: { select: rosterLeaderSelect },
         members: {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
           select: rosterPersonSelect,
@@ -148,12 +153,14 @@ export class DgroupService {
         ...person,
         attendedDates: dates.get(person.id) ?? [],
       });
+      const { branch, ...leader } = meeting.leader;
       return {
         id: meeting.id,
         name: meeting.name,
         days: meeting.days,
         time: meeting.time,
-        leader: withDates(meeting.leader),
+        branch,
+        leader: withDates(leader),
         members: meeting.members.map(withDates),
       };
     });

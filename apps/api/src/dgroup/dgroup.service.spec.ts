@@ -130,7 +130,12 @@ describe('DgroupService', () => {
         days: true,
         time: true,
         leader: {
-          select: { id: true, firstName: true, lastName: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            branch: { select: { id: true, branch: true } },
+          },
         },
         members: {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
@@ -151,7 +156,12 @@ describe('DgroupService', () => {
         name: 'Youth',
         days: ['friday'],
         time: '19:00',
-        leader: { id: 'leader', firstName: 'Ada', lastName: 'Lovelace' },
+        leader: {
+          id: 'leader',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          branch: { id: 'b1', branch: 'Main' },
+        },
         members: [{ id: 'm2', firstName: 'Ana', lastName: 'Cruz' }],
         attendances: [
           { memberId: 'm2', date: new Date('2026-12-15T00:00:00.000Z') },
@@ -169,6 +179,7 @@ describe('DgroupService', () => {
         name: 'Youth',
         days: ['friday'],
         time: '19:00',
+        branch: { id: 'b1', branch: 'Main' },
         leader: {
           id: 'leader',
           firstName: 'Ada',
