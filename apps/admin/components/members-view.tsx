@@ -30,8 +30,13 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@repo/ui/components/input-group";
-import { Input } from "@repo/ui/components/input";
 import { Modal } from "@repo/ui/modal";
+import {
+  AsyncSelect,
+  components as selectComponents,
+  type DropdownIndicatorProps,
+  type StylesConfig,
+} from "@repo/ui/components/react-select";
 import {
   Pagination,
   PaginationContent,
@@ -469,6 +474,119 @@ type LeaderMeetingHit = {
   leaderLastName: string;
 };
 
+type LeaderOption = {
+  value: string;
+  label: string;
+  meeting: LeaderMeetingHit;
+};
+
+function leaderSelectStyles(
+  invalid: boolean,
+): StylesConfig<LeaderOption, false> {
+  return {
+    control: (base, state) => ({
+      ...base,
+      minHeight: "2rem",
+      height: "2rem",
+      borderRadius: "var(--radius-md)",
+      backgroundColor: "var(--card)",
+      borderColor: invalid
+        ? "var(--destructive)"
+        : state.isFocused
+          ? "var(--ring)"
+          : "var(--input)",
+      boxShadow: invalid
+        ? "0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent)"
+        : state.isFocused
+          ? "0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent)"
+          : "none",
+      fontSize: "0.875rem",
+      cursor: "text",
+      "&:hover": {
+        borderColor: invalid
+          ? "var(--destructive)"
+          : state.isFocused
+            ? "var(--ring)"
+            : "var(--input)",
+      },
+    }),
+    valueContainer: (base) => ({
+      ...base,
+      padding: "0 0.625rem",
+    }),
+    input: (base) => ({
+      ...base,
+      margin: 0,
+      padding: 0,
+      color: "var(--foreground)",
+    }),
+    placeholder: (base) => ({
+      ...base,
+      color: "var(--muted-foreground)",
+    }),
+    singleValue: (base) => ({
+      ...base,
+      color: "var(--foreground)",
+    }),
+    menu: (base) => ({
+      ...base,
+      zIndex: 60,
+      overflow: "hidden",
+      borderRadius: "var(--radius-md)",
+      border: "1px solid var(--border)",
+      backgroundColor: "var(--popover)",
+      color: "var(--popover-foreground)",
+      boxShadow: "0 4px 12px rgb(0 0 0 / 0.08)",
+    }),
+    menuList: (base) => ({
+      ...base,
+      maxHeight: "16rem",
+      padding: 0,
+    }),
+    option: (base, state) => ({
+      ...base,
+      padding: "0.5rem 0.75rem",
+      fontSize: "0.875rem",
+      cursor: "pointer",
+      backgroundColor:
+        state.isFocused || state.isSelected ? "var(--muted)" : "transparent",
+      color: "var(--foreground)",
+    }),
+    indicatorSeparator: () => ({ display: "none" }),
+    dropdownIndicator: (base) => ({
+      ...base,
+      padding: "0 0.5rem",
+      color: "var(--muted-foreground)",
+    }),
+    loadingIndicator: (base) => ({
+      ...base,
+      color: "var(--muted-foreground)",
+    }),
+    loadingMessage: (base) => ({
+      ...base,
+      padding: "0.5rem 0.75rem",
+      fontSize: "0.875rem",
+      color: "var(--muted-foreground)",
+    }),
+    noOptionsMessage: (base) => ({
+      ...base,
+      padding: "0.5rem 0.75rem",
+      fontSize: "0.875rem",
+      color: "var(--muted-foreground)",
+    }),
+  };
+}
+
+function LeaderSearchIndicator(
+  props: DropdownIndicatorProps<LeaderOption, false>,
+) {
+  return (
+    <selectComponents.DropdownIndicator {...props}>
+      <SearchIcon className="size-4" />
+    </selectComponents.DropdownIndicator>
+  );
+}
+
 function AssignDgroupDialog({
   member,
   open,
@@ -479,65 +597,73 @@ function AssignDgroupDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
-  const [results, setResults] = React.useState<LeaderMeetingHit[]>([]);
-  const [searching, setSearching] = React.useState(false);
   const [joiningId, setJoiningId] = React.useState<string | null>(null);
-  const [selected, setSelected] = React.useState<LeaderMeetingHit | null>(null);
+  const [selected, setSelected] = React.useState<LeaderOption | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const requestId = React.useRef(0);
+  const searchTimer = React.useRef<number | null>(null);
+  const requestSeq = React.useRef(0);
+  const pendingResolve = React.useRef<
+    ((options: LeaderOption[]) => void) | null
+  >(null);
+
+  const loadOptions = React.useCallback((inputValue: string) => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    pendingResolve.current?.([]);
+    pendingResolve.current = null;
+
+    const seq = requestSeq.current + 1;
+    requestSeq.current = seq;
+    const text = inputValue.trim();
+    if (!text) {
+      setError(null);
+      return Promise.resolve([]);
+    }
+
+    return new Promise<LeaderOption[]>((resolve) => {
+      pendingResolve.current = resolve;
+      searchTimer.current = window.setTimeout(() => {
+        searchTimer.current = null;
+        void fetchLeaderOptions(text)
+          .then((options) => {
+            if (requestSeq.current !== seq) {
+              resolve([]);
+              return;
+            }
+            setError(null);
+            resolve(options);
+          })
+          .catch((err: unknown) => {
+            if (requestSeq.current !== seq) {
+              resolve([]);
+              return;
+            }
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Could not search dgroup leaders.",
+            );
+            resolve([]);
+          })
+          .finally(() => {
+            if (pendingResolve.current === resolve) {
+              pendingResolve.current = null;
+            }
+          });
+      }, 300);
+    });
+  }, []);
 
   React.useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const text = query.trim();
-    const id = requestId.current + 1;
-    requestId.current = id;
-    if (!text) {
-      setResults([]);
-      setSearching(false);
-      setError(null);
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      void fetch(
-        `/api/dgroup/leader-meetings?search=${encodeURIComponent(text)}`,
-      )
-        .then(async (response) => {
-          if (requestId.current !== id) {
-            return;
-          }
-          if (!response.ok) {
-            throw new Error(
-              await readError(response, "Could not search dgroup leaders."),
-            );
-          }
-          setResults(parseLeaderMeetings(await response.json()));
-          setError(null);
-        })
-        .catch((err: unknown) => {
-          if (requestId.current !== id) {
-            return;
-          }
-          setResults([]);
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not search dgroup leaders.",
-          );
-        })
-        .finally(() => {
-          if (requestId.current === id) {
-            setSearching(false);
-          }
-        });
-    }, 300);
-
-    return () => window.clearTimeout(timer);
-  }, [open, query]);
+    return () => {
+      if (searchTimer.current !== null) {
+        window.clearTimeout(searchTimer.current);
+      }
+      pendingResolve.current?.([]);
+    };
+  }, []);
 
   function handleOpenChange(next: boolean) {
     if (joiningId) {
@@ -545,11 +671,8 @@ function AssignDgroupDialog({
     }
     onOpenChange(next);
     if (!next) {
-      setQuery("");
-      setResults([]);
       setSelected(null);
       setError(null);
-      setSearching(false);
     }
   }
 
@@ -571,8 +694,6 @@ function AssignDgroupDialog({
         );
       }
       toast.success(`${memberName(member)} assigned to ${meeting.name}.`);
-      setQuery("");
-      setResults([]);
       setSelected(null);
       onOpenChange(false);
       router.refresh();
@@ -584,10 +705,6 @@ function AssignDgroupDialog({
       setJoiningId(null);
     }
   }
-
-  const text = query.trim();
-  const showEmpty =
-    text.length > 0 && !searching && results.length === 0 && !error;
 
   return (
     <Modal
@@ -604,63 +721,39 @@ function AssignDgroupDialog({
           setError("Choose a dgroup leader.");
           return;
         }
-        void assign(selected);
+        void assign(selected.meeting);
       }}
     >
       <div className="flex flex-col gap-3 text-foreground">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            disabled={joiningId !== null}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSelected(null);
-            }}
-            placeholder="Search a dgroup leader"
-            aria-label="Search dgroup leaders"
-            className="bg-card pl-8"
-          />
-        </div>
+        <AsyncSelect
+          inputId={`assign-dgroup-${member.id}`}
+          instanceId={`assign-dgroup-${member.id}`}
+          aria-label="Search dgroup leaders"
+          aria-invalid={error ? true : undefined}
+          placeholder="Search a dgroup leader"
+          value={selected}
+          isDisabled={joiningId !== null}
+          isClearable
+          cacheOptions={false}
+          filterOption={null}
+          loadOptions={loadOptions}
+          styles={leaderSelectStyles(error !== null)}
+          components={{ DropdownIndicator: LeaderSearchIndicator }}
+          loadingMessage={() => "Searching..."}
+          noOptionsMessage={({ inputValue }) =>
+            inputValue.trim()
+              ? "No dgroup leaders match this search."
+              : "Type to search a dgroup leader."
+          }
+          onChange={(option) => {
+            setSelected(option);
+            setError(null);
+          }}
+        />
         {error ? (
           <p className="text-sm text-destructive" role="alert">
             {error}
           </p>
-        ) : null}
-        {searching ? (
-          <p className="text-sm text-muted-foreground">Searching...</p>
-        ) : null}
-        {showEmpty ? (
-          <p className="text-sm text-muted-foreground">
-            No dgroup leaders match this search.
-          </p>
-        ) : null}
-        {results.length > 0 ? (
-          <ul className="flex max-h-64 flex-col overflow-y-auto rounded-md border">
-            {results.map((meeting) => {
-              const active = selected?.id === meeting.id;
-              return (
-                <li key={meeting.id} className="border-b last:border-b-0">
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    className={
-                      active
-                        ? "w-full bg-muted px-3 py-2 text-left text-sm"
-                        : "w-full px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
-                    }
-                    disabled={joiningId !== null}
-                    onClick={() => {
-                      setSelected(meeting);
-                      setError(null);
-                    }}
-                  >
-                    {leaderMeetingLabel(meeting)}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
         ) : null}
       </div>
     </Modal>
@@ -882,6 +975,26 @@ function emptyMembersMessage(
     return "No members match this search.";
   }
   return "No members match these filters.";
+}
+
+function toLeaderOption(meeting: LeaderMeetingHit): LeaderOption {
+  return {
+    value: meeting.id,
+    label: leaderMeetingLabel(meeting),
+    meeting,
+  };
+}
+
+async function fetchLeaderOptions(text: string): Promise<LeaderOption[]> {
+  const response = await fetch(
+    `/api/dgroup/leader-meetings?search=${encodeURIComponent(text)}`,
+  );
+  if (!response.ok) {
+    throw new Error(
+      await readError(response, "Could not search dgroup leaders."),
+    );
+  }
+  return parseLeaderMeetings(await response.json()).map(toLeaderOption);
 }
 
 function leaderMeetingLabel(meeting: LeaderMeetingHit): string {
