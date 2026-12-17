@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -16,9 +17,19 @@ import { DgroupService } from './dgroup.service.js';
 export class DgroupController {
   constructor(private readonly dgroup: DgroupService) {}
 
+  @Get('rosters')
+  listRosters() {
+    return this.dgroup.listRosters();
+  }
+
   @Get('meetings')
   listMeetings(@Query('leaderId') leaderId?: string) {
     return this.dgroup.listMeetings(leaderId);
+  }
+
+  @Get('attended-meeting')
+  attendedMeeting(@Query('memberId') memberId?: string) {
+    return this.dgroup.attendedMeeting(memberId);
   }
 
   @Post('meetings')
@@ -26,14 +37,32 @@ export class DgroupController {
     return this.dgroup.createMeeting(body);
   }
 
+  @Delete('meetings/:meetingId')
+  deleteMeeting(@Param('meetingId') meetingId: string) {
+    return this.dgroup.deleteMeeting(meetingId);
+  }
+
   @Get('available-members')
-  availableMembers(@Query('search') search?: string) {
-    return this.dgroup.availableMembers(search);
+  availableMembers(
+    @Query('search') search?: string,
+    @Query('meetingId') meetingId?: string,
+  ) {
+    return this.dgroup.availableMembers(search, meetingId);
+  }
+
+  @Patch('meetings/:meetingId/attendance')
+  setAttendance(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.setAttendance(meetingId, body);
   }
 
   @Post('meetings/:meetingId/members')
   assign(@Param('meetingId') meetingId: string, @Body() body: unknown) {
     return this.dgroup.assign(meetingId, body);
+  }
+
+  @Post('meetings/:meetingId/pending-requests')
+  requestPending(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.requestPending(meetingId, body);
   }
 
   @Delete('meetings/:meetingId/members/:memberId')

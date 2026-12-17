@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "../../../components/placeholder-page";
+import { DgroupAttendanceView } from "../../../components/dgroup-attendance-view";
+import { listDgroupRosters } from "../../../lib/dgroup-meetings";
 
 export const metadata: Metadata = {
   title: "DGroups",
 };
 
-export default function DGroupsPage() {
+export default async function DGroupsPage() {
+  const rosters = await listDgroupRosters();
   return (
-    <PlaceholderPage
-      eyebrow="DGroups"
-      title="DGroups"
-      description="DGroups activity will land here after the ministry team starts publishing."
+    <DgroupAttendanceView
+      rosters={rosters}
+      currentYear={new Date().getFullYear()}
     />
   );
 }

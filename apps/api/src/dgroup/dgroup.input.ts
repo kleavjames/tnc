@@ -1,5 +1,43 @@
 import { BadRequestException } from '@nestjs/common';
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export type AttendancePatch = {
+  memberId: string;
+  date: string;
+  attended: boolean;
+};
+
+export function parseAttendance(body: unknown): AttendancePatch {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new BadRequestException('Attendance details are required');
+  }
+  const record = body as Record<string, unknown>;
+  const memberId =
+    typeof record.memberId === 'string' ? record.memberId.trim() : '';
+  if (!memberId) {
+    throw new BadRequestException('memberId is required');
+  }
+  if (typeof record.date !== 'string' || !isCalendarDate(record.date)) {
+    throw new BadRequestException('date must be YYYY-MM-DD');
+  }
+  if (typeof record.attended !== 'boolean') {
+    throw new BadRequestException('attended is required');
+  }
+  return { memberId, date: record.date, attended: record.attended };
+}
+
+function isCalendarDate(value: string): boolean {
+  const match = DATE_ONLY.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) return false;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day >= 1 && day <= last;
+}
+
 export function parseMemberId(body: unknown): string {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new BadRequestException('memberId is required');

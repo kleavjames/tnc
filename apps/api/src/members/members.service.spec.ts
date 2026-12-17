@@ -19,6 +19,13 @@ function withTransaction<T extends object>(prisma: T) {
   };
 }
 
+function dgroupRequest(invitation: { id: string; meetingId: string } | null) {
+  return {
+    findFirst: vi.fn().mockResolvedValue(invitation),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+  };
+}
+
 const approvedRow = {
   id: 'm1',
   birthdate: new Date('1994-06-12T00:00:00.000Z'),
@@ -43,11 +50,14 @@ describe('MembersService', () => {
       membershipId: null,
       status: 'pending',
     });
-    const result = await service({
-      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
-      role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
-      member: { findFirst: vi.fn().mockResolvedValue(null), create },
-    }).create({ ...body, status: 'approved', roles: ['admin'] });
+    const result = await service(
+      withTransaction({
+        churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupInvitation: { create: vi.fn() },
+      }),
+    ).create({ ...body, status: 'approved', roles: ['admin'] });
 
     expect(create).toHaveBeenCalledTimes(1);
     const { data } = create.mock.calls[0][0];
@@ -55,6 +65,7 @@ describe('MembersService', () => {
     expect(data.membershipId).toBeUndefined();
     expect(data.roles).toEqual({ connect: { id: 'r1' } });
     expect(data.dgroupMeetings).toBeUndefined();
+    expect(data.dgroupMeetingId).toBeUndefined();
     expect(result).toEqual({
       id: 'm1',
       membershipId: null,
@@ -62,35 +73,41 @@ describe('MembersService', () => {
     });
   });
 
-  it('creates a dgroup registrant with status none', async () => {
+  it('creates a dgroup registrant as pending', async () => {
     const create = vi.fn().mockResolvedValue({
       id: 'm1',
       membershipId: null,
-      status: 'none',
+      status: 'pending',
     });
-    const result = await service({
-      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
-      role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
-      member: { findFirst: vi.fn().mockResolvedValue(null), create },
-    }).create({ ...body, membershipType: 'dgroup' });
+    const result = await service(
+      withTransaction({
+        churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupInvitation: { create: vi.fn() },
+      }),
+    ).create({ ...body, membershipType: 'dgroup' });
 
     const { data } = create.mock.calls[0][0];
-    expect(data.status).toBe('none');
+    expect(data.status).toBe('pending');
     expect(data.membershipType).toBe('dgroup');
     expect(result).toEqual({
       id: 'm1',
       membershipId: null,
-      status: 'none',
+      status: 'pending',
     });
   });
 
   it('creates the leader meetings with the member', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'm1' });
-    await service({
-      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
-      role: { findUnique: vi.fn().mockResolvedValue(null) },
-      member: { findFirst: vi.fn().mockResolvedValue(null), create },
-    }).create({
+    await service(
+      withTransaction({
+        churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue(null) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupInvitation: { create: vi.fn() },
+      }),
+    ).create({
       ...body,
       isDgroupLeader: true,
       dgroupMeetings: [{ name: 'Youth', days: ['friday'], time: '19:00' }],
@@ -103,6 +120,53 @@ describe('MembersService', () => {
         { name: 'Youth', description: '', days: ['friday'], time: '19:00' },
       ],
     });
+  });
+
+  it('stores a pending dgroup request without assigning the meeting', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'pending',
+    });
+    const invite = vi.fn().mockResolvedValue({ id: 'inv1' });
+    const prisma = withTransaction({
+      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+      role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+      member: { findFirst: vi.fn().mockResolvedValue(null), create },
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'meet1',
+          leader: { isDgroupLeader: true, status: 'approved' },
+        }),
+      },
+      dgroupInvitation: { create: invite },
+    });
+
+    await service(prisma).create({ ...body, dgroupMeetingId: ' meet1 ' });
+
+    expect(create.mock.calls[0][0].data.dgroupMeetingId).toBeUndefined();
+    expect(invite).toHaveBeenCalledWith({
+      data: { meetingId: 'meet1', memberId: 'm1', status: 'pending' },
+    });
+  });
+
+  it('rejects a meeting that is not led by an approved dgroup leader', async () => {
+    const create = vi.fn();
+    const prisma = {
+      churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+      member: { findFirst: vi.fn().mockResolvedValue(null), create },
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'meet1',
+          leader: { isDgroupLeader: true, status: 'pending' },
+        }),
+      },
+    };
+
+    await expect(
+      service(prisma).create({ ...body, dgroupMeetingId: 'meet1' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('rejects a registration when the first and last name already exist', async () => {
@@ -143,17 +207,20 @@ describe('MembersService', () => {
       membershipId: 'TNC-00002-26',
       mobileNumber: '09171234567',
     });
-    const queryRaw = vi.fn().mockResolvedValue([
-      { membershipId: 'TNC-00002-26' },
-    ]);
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValue([{ membershipId: 'TNC-00002-26' }]);
     const sendSms = vi.fn().mockResolvedValue({});
     const prisma = {
       member: {
-        findUnique: vi
-          .fn()
-          .mockResolvedValue({ membershipId: null, status: 'pending' }),
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          membershipType: 'member',
+          status: 'pending',
+        }),
         update,
       },
+      dgroupInvitation: dgroupRequest(null),
       $queryRaw: queryRaw,
     };
     const member = await service(withTransaction(prisma), { sendSms }).approve(
@@ -188,10 +255,12 @@ describe('MembersService', () => {
       member: {
         findUnique: vi.fn().mockResolvedValue({
           membershipId: 'TNC-00001-26',
+          membershipType: 'member',
           status: 'pending',
         }),
         update,
       },
+      dgroupInvitation: dgroupRequest(null),
       $queryRaw: queryRaw,
     };
     const member = await service(withTransaction(prisma), { sendSms }).approve(
@@ -212,6 +281,44 @@ describe('MembersService', () => {
     );
   });
 
+  it('approves a dgroup registrant without a membership id', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: null,
+      membershipType: 'dgroup',
+      mobileNumber: '09171234567',
+    });
+    const queryRaw = vi.fn();
+    const sendSms = vi.fn();
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          membershipType: 'dgroup',
+          status: 'pending',
+        }),
+        update,
+      },
+      dgroupInvitation: dgroupRequest(null),
+      $queryRaw: queryRaw,
+    };
+
+    const member = await service(withTransaction(prisma), { sendSms }).approve(
+      'm1',
+    );
+
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'm1' },
+        data: { status: 'approved' },
+      }),
+    );
+    expect(member.status).toBe('approved');
+    expect(member.membershipId).toBeNull();
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
   it('does not text a member who is already approved', async () => {
     const update = vi.fn().mockResolvedValue({
       ...approvedRow,
@@ -223,10 +330,12 @@ describe('MembersService', () => {
       member: {
         findUnique: vi.fn().mockResolvedValue({
           membershipId: 'TNC-00001-26',
+          membershipType: 'member',
           status: 'approved',
         }),
         update,
       },
+      dgroupInvitation: dgroupRequest(null),
       $queryRaw: vi.fn(),
     };
 
@@ -244,11 +353,14 @@ describe('MembersService', () => {
     const sendSms = vi.fn().mockRejectedValue(new Error('Telnyx down'));
     const prisma = {
       member: {
-        findUnique: vi
-          .fn()
-          .mockResolvedValue({ membershipId: null, status: 'pending' }),
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          membershipType: 'member',
+          status: 'pending',
+        }),
         update,
       },
+      dgroupInvitation: dgroupRequest(null),
       $queryRaw: vi.fn().mockResolvedValue([{ membershipId: 'TNC-00002-26' }]),
     };
 
@@ -258,6 +370,80 @@ describe('MembersService', () => {
 
     expect(member.membershipId).toBe('TNC-00002-26');
     expect(member.status).toBe('approved');
+  });
+
+  it('approves a registration and assigns the pending meeting', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: 'TNC-00002-26',
+      mobileNumber: '09171234567',
+    });
+    const invitation = dgroupRequest({ id: 'inv1', meetingId: 'meet1' });
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          membershipType: 'member',
+          status: 'pending',
+          dgroupMeetingId: null,
+        }),
+        update,
+      },
+      dgroupInvitation: invitation,
+      $queryRaw: vi.fn().mockResolvedValue([{ membershipId: 'TNC-00002-26' }]),
+    };
+
+    const member = await service(withTransaction(prisma), {
+      sendSms: vi.fn().mockResolvedValue({}),
+    }).approve('m1');
+
+    expect(invitation.updateMany).toHaveBeenCalledWith({
+      where: { id: 'inv1', status: 'pending' },
+      data: { status: 'accepted' },
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          status: 'approved',
+          membershipId: 'TNC-00002-26',
+          dgroupMeeting: { connect: { id: 'meet1' } },
+        },
+      }),
+    );
+    expect(member.status).toBe('approved');
+  });
+
+  it('approves a registration after the meeting request was declined', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: 'TNC-00002-26',
+      mobileNumber: '09171234567',
+    });
+    const invitation = dgroupRequest(null);
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          membershipType: 'member',
+          status: 'pending',
+          dgroupMeetingId: null,
+        }),
+        update,
+      },
+      dgroupInvitation: invitation,
+      $queryRaw: vi.fn().mockResolvedValue([{ membershipId: 'TNC-00002-26' }]),
+    };
+
+    await service(withTransaction(prisma), {
+      sendSms: vi.fn().mockResolvedValue({}),
+    }).approve('m1');
+
+    expect(invitation.updateMany).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: 'approved', membershipId: 'TNC-00002-26' },
+      }),
+    );
   });
 
   it('deletes a rejected member', async () => {
@@ -300,11 +486,7 @@ describe('MembersService', () => {
     await expect(members.approve('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    await expect(members.reject('x')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await expect(members.remove('x')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(members.reject('x')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(members.remove('x')).rejects.toBeInstanceOf(NotFoundException);
   });
 });

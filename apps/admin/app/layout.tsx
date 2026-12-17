@@ -12,6 +12,11 @@ export const metadata: Metadata = {
   },
   description:
     "Sign in to the True North Church admin portal to manage sermons and articles.",
+  appleWebApp: {
+    capable: true,
+    title: "TNC Admin",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({

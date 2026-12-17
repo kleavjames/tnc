@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Trash2Icon, UserRoundIcon } from "lucide-react";
+import { Trash2Icon, UserRoundIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Modal } from "@repo/ui/modal";
 import {
@@ -22,6 +22,10 @@ import {
 } from "../lib/member-display";
 import type { Member } from "../lib/members";
 import { toast } from "sonner";
+import {
+  AssignDgroupDialog,
+  requestPendingDgroup,
+} from "./assign-dgroup-dialog";
 
 type Decision = "approve" | "reject";
 
@@ -36,6 +40,9 @@ export function PendingMembersView({ members }: { members: Member[] }) {
   const namedReject = rejecting ?? rejectTarget.current;
   const [busy, setBusy] = React.useState<Decision | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [assigning, setAssigning] = React.useState<Member | null>(null);
+  const [assignOpen, setAssignOpen] = React.useState(false);
+  const [clearingId, setClearingId] = React.useState<string | null>(null);
 
   function openMember(member: Member) {
     if (busy) {
@@ -52,6 +59,42 @@ export function PendingMembersView({ members }: { members: Member[] }) {
     setError(null);
     setSelected(null);
     setRejecting(member);
+  }
+
+  async function clearDgroup(member: Member) {
+    const invitationId = member.dgroupRequest?.id;
+    if (!invitationId || busy || clearingId) {
+      return;
+    }
+    setClearingId(member.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/invitations/${encodeURIComponent(invitationId)}/reject`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        setError("Could not remove this dgroup.");
+        return;
+      }
+      toast.success("Dgroup removed.");
+      setSelected((current) =>
+        current?.id === member.id && current.dgroupRequest
+          ? {
+              ...current,
+              dgroupRequest: {
+                ...current.dgroupRequest,
+                status: "declined",
+              },
+            }
+          : current,
+      );
+      router.refresh();
+    } catch {
+      setError("Could not remove this dgroup.");
+    } finally {
+      setClearingId(null);
+    }
   }
 
   async function decide(member: Member, decision: Decision) {
@@ -136,6 +179,9 @@ export function PendingMembersView({ members }: { members: Member[] }) {
                   Branch
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
+                  Dgroup
+                </TableHead>
+                <TableHead className="font-bold text-muted-foreground">
                   Registered
                 </TableHead>
                 <TableHead className="text-right font-bold text-muted-foreground">
@@ -169,6 +215,18 @@ export function PendingMembersView({ members }: { members: Member[] }) {
                   </TableCell>
                   <TableCell>{member.mobileNumber}</TableCell>
                   <TableCell>{branchLabel(member.branch)}</TableCell>
+                  <TableCell>
+                    <DgroupRequest
+                      member={member}
+                      clearing={clearingId === member.id}
+                      disabled={busy !== null || clearingId !== null}
+                      onAssign={() => {
+                        setAssigning(member);
+                        setAssignOpen(true);
+                      }}
+                      onClear={() => void clearDgroup(member)}
+                    />
+                  </TableCell>
                   <TableCell>{formatMemberDate(member.createdAt)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
@@ -226,7 +284,19 @@ export function PendingMembersView({ members }: { members: Member[] }) {
           },
         }}
       >
-        {selected ? <MemberPreview member={selected} /> : null}
+        {selected ? (
+          <MemberPreview
+            member={selected}
+            clearing={clearingId === selected.id}
+            disabled={busy !== null || clearingId !== null}
+            onAssign={() => {
+              setAssigning(selected);
+              setAssignOpen(true);
+              setSelected(null);
+            }}
+            onClear={() => void clearDgroup(selected)}
+          />
+        ) : null}
         {error ? <p className="text-destructive">{error}</p> : null}
       </Modal>
 
@@ -258,20 +328,41 @@ export function PendingMembersView({ members }: { members: Member[] }) {
         </p>
         {error ? <p className="text-destructive">{error}</p> : null}
       </Modal>
+
+      {assigning ? (
+        <AssignDgroupDialog
+          member={assigning}
+          open={assignOpen}
+          onOpenChange={setAssignOpen}
+          onAssign={(meeting) => requestPendingDgroup(assigning.id, meeting.id)}
+        />
+      ) : null}
     </div>
   );
 }
 
-function MemberPreview({ member }: { member: Member }) {
+function MemberPreview({
+  member,
+  clearing,
+  disabled,
+  onAssign,
+  onClear,
+}: {
+  member: Member;
+  clearing: boolean;
+  disabled: boolean;
+  onAssign: () => void;
+  onClear: () => void;
+}) {
   return (
     <div className="flex flex-col gap-6 text-foreground">
       <PreviewSection title="Personal">
-        <PreviewField label="First name" value={member.firstName} />
-        <PreviewField label="Last name" value={member.lastName} />
+        <PreviewField label="Full name" value={memberName(member)} />
         <PreviewField
           label="Birthdate"
           value={formatMemberDate(member.birthdate)}
         />
+        <PreviewField label="Age" value={memberAge(member.birthdate)} />
         <PreviewField label="Gender" value={labelize(member.gender)} />
         <PreviewField
           label="Civil status"
@@ -282,8 +373,65 @@ function MemberPreview({ member }: { member: Member }) {
         <PreviewField label="Mobile" value={member.mobileNumber} />
         <PreviewField label="Email" value={member.email} />
         <PreviewField label="Messenger" value={member.messengerName} />
+        <PreviewField label="Dgroup">
+          <DgroupRequest
+            member={member}
+            clearing={clearing}
+            disabled={disabled}
+            onAssign={onAssign}
+            onClear={onClear}
+          />
+        </PreviewField>
       </PreviewSection>
     </div>
+  );
+}
+
+function DgroupRequest({
+  member,
+  clearing,
+  disabled,
+  onAssign,
+  onClear,
+}: {
+  member: Member;
+  clearing: boolean;
+  disabled: boolean;
+  onAssign: () => void;
+  onClear: () => void;
+}) {
+  if (member.dgroupRequest?.status === "pending") {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span>{dgroupRequestLabel(member)}</span>
+        <RemoveDgroupButton disabled={disabled || clearing} onClick={onClear} />
+      </span>
+    );
+  }
+  return (
+    <Button size="sm" variant="outline" disabled={disabled} onClick={onAssign}>
+      Assign dgroup
+    </Button>
+  );
+}
+
+function RemoveDgroupButton({
+  disabled,
+  onClick,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_12%)] hover:text-foreground disabled:opacity-50"
+      aria-label="Remove dgroup"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <XIcon className="size-3" />
+    </button>
   );
 }
 
@@ -302,18 +450,58 @@ function PreviewSection({
   );
 }
 
+function dgroupRequestLabel(member: Member): string {
+  const request = member.dgroupRequest;
+  if (!request) {
+    return "—";
+  }
+  if (request.status === "declined") {
+    return "Declined";
+  }
+  return `${request.leaderName} · ${request.meetingName}`;
+}
+
+function memberAge(birthdate: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthdate);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const born = new Date(Date.UTC(year, month - 1, day));
+  if (
+    born.getUTCFullYear() !== year ||
+    born.getUTCMonth() !== month - 1 ||
+    born.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  const birthdayReached =
+    today.getMonth() > month - 1 ||
+    (today.getMonth() === month - 1 && today.getDate() >= day);
+  if (!birthdayReached) {
+    age -= 1;
+  }
+  return age >= 0 ? String(age) : null;
+}
+
 function PreviewField({
   label,
   value,
+  children,
 }: {
   label: string;
-  value: string | null;
+  value?: string | null;
+  children?: React.ReactNode;
 }) {
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3 border-b py-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 font-medium break-words text-foreground">
-        {value || "—"}
+      <dd className="min-w-0 font-medium wrap-break-word text-foreground">
+        {children ?? (value || "—")}
       </dd>
     </div>
   );

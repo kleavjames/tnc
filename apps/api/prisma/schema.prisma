@@ -31,12 +31,13 @@ enum ArticleLanguage {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  username     String    @unique
-  passwordHash String
-  sessions     Session[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                String             @id @default(cuid())
+  username          String             @unique
+  passwordHash      String
+  sessions          Session[]
+  pushSubscriptions PushSubscription[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   @@map("users")
 }
@@ -52,6 +53,21 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// Browser push endpoint for one signed-in admin. A user can have several devices.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 /// A named collection of articles. The cover lives in Cloudflare R2; `imageKey` is the object key.
@@ -139,7 +155,6 @@ enum Weekday {
 }
 
 enum MemberStatus {
-  none
   pending
   approved
   reject
@@ -187,6 +202,7 @@ model DgroupMeeting {
   leader       Member              @relation("LedMeetings", fields: [leaderId], references: [id], onDelete: Cascade)
   members      Member[]            @relation("AttendsMeeting")
   invitations  DgroupInvitation[]
+  attendances  DgroupAttendance[]
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
@@ -215,6 +231,21 @@ model DgroupInvitation {
   @@index([meetingId])
   @@index([memberId])
   @@map("dgroup_invitations")
+}
+
+/// One day this person attended one dgroup. A week column is checked when any date falls inside it.
+model DgroupAttendance {
+  id        String        @id @default(cuid())
+  meetingId String
+  meeting   DgroupMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// Calendar day only. Stored as the first day of that week column.
+  date      DateTime      @db.Date
+
+  @@unique([meetingId, memberId, date])
+  @@index([memberId])
+  @@map("dgroup_attendances")
 }
 
 /// One GLC level, such as GLC 1 Edify. Books and sessions are the shared curriculum.
@@ -311,7 +342,7 @@ model Member {
   baptism         Boolean         @default(false)
   /// How they registered: general membership vs join-a-dgroup form.
   membershipType  MembershipType  @default(member)
-  /// Official membership state. `none` = not applying / not an official member (e.g. dgroup-only).
+  /// Registration state. A membership ID is assigned only when an official member is approved.
   status          MemberStatus    @default(pending)
   /// The meeting this member attends. Null until assigned.
   dgroupMeetingId String?
@@ -319,6 +350,7 @@ model Member {
   /// Meetings this member leads.
   dgroupMeetings    DgroupMeeting[]    @relation("LedMeetings")
   dgroupInvitations DgroupInvitation[]
+  dgroupAttendances DgroupAttendance[]
   /// Present only after the member decides to attend GLC.
   glcProgress     GlcProgress?
   createdAt       DateTime        @default(now())

@@ -29,6 +29,13 @@ const availableMember = {
 
 const meeting = { id: 'meet1', leaderId: 'leader' };
 
+const attendeeFields = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  membershipId: true,
+};
+
 function assignPrisma(
   member: object | null = availableMember,
   foundMeeting: object | null = meeting,
@@ -44,31 +51,36 @@ function assignPrisma(
 }
 
 describe('DgroupService', () => {
-  it('creates a meeting for a dgroup leader', async () => {
+  it('creates a meeting and marks the member as a dgroup leader', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'meet2' });
-    await service({
-      member: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: 'leader',
-          isDgroupLeader: true,
-        }),
-      },
-      dgroupMeeting: { create },
-    }).createMeeting({
-      leaderId: ' leader ',
+    const update = vi.fn().mockResolvedValue({ id: 'm2' });
+    await service(
+      withTransaction({
+        member: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'm2' }),
+          update,
+        },
+        dgroupMeeting: { create },
+      }),
+    ).createMeeting({
+      leaderId: ' m2 ',
       name: ' Youth ',
       description: ' Friday group ',
       days: ['friday', 'monday', 'friday'],
       time: '19:00',
     });
 
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'm2' },
+      data: { isDgroupLeader: true },
+    });
     expect(create).toHaveBeenCalledWith({
       data: {
         name: 'Youth',
         description: 'Friday group',
         days: ['monday', 'friday'],
         time: '19:00',
-        leaderId: 'leader',
+        leaderId: 'm2',
       },
       select: {
         id: true,
@@ -78,27 +90,6 @@ describe('DgroupService', () => {
         time: true,
       },
     });
-  });
-
-  it('rejects a meeting for a member who is not a dgroup leader', async () => {
-    const create = vi.fn();
-    await expect(
-      service({
-        member: {
-          findUnique: vi.fn().mockResolvedValue({
-            id: 'm2',
-            isDgroupLeader: false,
-          }),
-        },
-        dgroupMeeting: { create },
-      }).createMeeting({
-        leaderId: 'm2',
-        name: 'Youth',
-        days: ['friday'],
-        time: '19:00',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(create).not.toHaveBeenCalled();
   });
 
   it('rejects a meeting when the leader is missing', async () => {
@@ -127,6 +118,275 @@ describe('DgroupService', () => {
     });
   });
 
+  it('lists every dgroup roster with its leader and members', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).listRosters();
+
+    expect(findMany).toHaveBeenCalledWith({
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+        members: {
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          select: { id: true, firstName: true, lastName: true },
+        },
+        attendances: {
+          orderBy: { date: 'asc' },
+          select: { memberId: true, date: true },
+        },
+      },
+    });
+  });
+
+  it('groups attendance dates onto the leader and members', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'meet1',
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+        leader: { id: 'leader', firstName: 'Ada', lastName: 'Lovelace' },
+        members: [{ id: 'm2', firstName: 'Ana', lastName: 'Cruz' }],
+        attendances: [
+          { memberId: 'm2', date: new Date('2026-12-15T00:00:00.000Z') },
+          { memberId: 'leader', date: new Date('2026-12-08T00:00:00.000Z') },
+          { memberId: 'm2', date: new Date('2026-12-01T00:00:00.000Z') },
+        ],
+      },
+    ]);
+
+    await expect(
+      service({ dgroupMeeting: { findMany } }).listRosters(),
+    ).resolves.toEqual([
+      {
+        id: 'meet1',
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+        leader: {
+          id: 'leader',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          attendedDates: ['2026-12-08'],
+        },
+        members: [
+          {
+            id: 'm2',
+            firstName: 'Ana',
+            lastName: 'Cruz',
+            attendedDates: ['2026-12-01', '2026-12-15'],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('stores the first day of the week when attendance is marked', async () => {
+    const upsert = vi.fn().mockResolvedValue({});
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      dgroupAttendance: { upsert },
+    });
+
+    await expect(
+      dgroup.setAttendance('meet1', {
+        memberId: 'leader',
+        date: '2026-12-10',
+        attended: true,
+      }),
+    ).resolves.toEqual({ attended: true });
+
+    expect(upsert).toHaveBeenCalledWith({
+      where: {
+        meetingId_memberId_date: {
+          meetingId: 'meet1',
+          memberId: 'leader',
+          date: new Date('2026-12-08T00:00:00.000Z'),
+        },
+      },
+      create: {
+        meetingId: 'meet1',
+        memberId: 'leader',
+        date: new Date('2026-12-08T00:00:00.000Z'),
+      },
+      update: {},
+    });
+  });
+
+  it('removes every date in the week when attendance is cleared', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 2 });
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      member: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'm2' }),
+      },
+      dgroupAttendance: { deleteMany },
+    });
+
+    await dgroup.setAttendance('meet1', {
+      memberId: 'm2',
+      date: '2026-12-10',
+      attended: false,
+    });
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        meetingId: 'meet1',
+        memberId: 'm2',
+        date: {
+          gte: new Date('2026-12-08T00:00:00.000Z'),
+          lte: new Date('2026-12-14T00:00:00.000Z'),
+        },
+      },
+    });
+  });
+
+  it('keeps a short final week inside the month', async () => {
+    const upsert = vi.fn().mockResolvedValue({});
+    const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      dgroupAttendance: { upsert, deleteMany },
+    });
+
+    await dgroup.setAttendance('meet1', {
+      memberId: 'leader',
+      date: '2026-12-31',
+      attended: true,
+    });
+    await dgroup.setAttendance('meet1', {
+      memberId: 'leader',
+      date: '2027-02-28',
+      attended: false,
+    });
+
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          date: new Date('2026-12-29T00:00:00.000Z'),
+        }),
+      }),
+    );
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        meetingId: 'meet1',
+        memberId: 'leader',
+        date: {
+          gte: new Date('2027-02-22T00:00:00.000Z'),
+          lte: new Date('2027-02-28T00:00:00.000Z'),
+        },
+      },
+    });
+  });
+
+  it('rejects attendance for someone outside the meeting', async () => {
+    const upsert = vi.fn();
+    const dgroup = service({
+      dgroupMeeting: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'meet1', leaderId: 'leader' }),
+      },
+      member: { findFirst: vi.fn().mockResolvedValue(null) },
+      dgroupAttendance: { upsert },
+    });
+
+    await expect(
+      dgroup.setAttendance('meet1', {
+        memberId: 'stranger',
+        date: '2026-12-08',
+        attended: true,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('returns the meeting a member belongs to, with its leader and members', async () => {
+    const attended = {
+      id: 'meet1',
+      name: 'Friday',
+      description: '',
+      days: ['friday'],
+      time: '19:00',
+      leader: {
+        id: 'leader',
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        membershipId: 'TNC-00001-26',
+      },
+      members: [
+        {
+          id: 'm2',
+          firstName: 'Ana',
+          lastName: 'Cruz',
+          membershipId: null,
+        },
+      ],
+    };
+    const findUnique = vi.fn().mockResolvedValue({ dgroupMeeting: attended });
+
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting(' m2 '),
+    ).resolves.toEqual(attended);
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'm2' },
+      select: {
+        dgroupMeeting: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            days: true,
+            time: true,
+            leader: { select: attendeeFields },
+            members: {
+              orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+              select: attendeeFields,
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('returns null when the member belongs to no meeting', async () => {
+    const findUnique = vi.fn().mockResolvedValue({ dgroupMeeting: null });
+
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting('m2'),
+    ).resolves.toBeNull();
+  });
+
+  it('rejects an attended meeting lookup when the member is missing', async () => {
+    const findUnique = vi.fn().mockResolvedValue(null);
+
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting('missing'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service({ member: { findUnique } }).attendedMeeting('  '),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
   it('lists the meetings one leader runs, with attendees', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ dgroupMeeting: { findMany } }).listMeetings(' leader ');
@@ -149,6 +409,57 @@ describe('DgroupService', () => {
             membershipId: true,
           },
         },
+        invitations: {
+          where: { status: 'pending' },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            member: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                membershipId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('returns no leader meetings until there is a query', async () => {
+    const findMany = vi.fn();
+    const dgroup = service({ dgroupMeeting: { findMany } });
+
+    await expect(dgroup.searchLeaderMeetings('')).resolves.toEqual([]);
+    await expect(dgroup.searchLeaderMeetings('   ')).resolves.toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('searches meetings led by an approved dgroup leader', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).searchLeaderMeetings(
+      ' ana ',
+    );
+
+    const match = { contains: 'ana', mode: 'insensitive' };
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        leader: {
+          isDgroupLeader: true,
+          status: 'approved',
+          OR: [{ firstName: match }, { lastName: match }],
+        },
+      },
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      take: 8,
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: { firstName: true, lastName: true } },
       },
     });
   });
@@ -162,17 +473,54 @@ describe('DgroupService', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 
-  it('searches approved or dgroup-only members who are not in a dgroup and have no pending invite', async () => {
+  it('searches approved members who are not attending a dgroup and have no pending invite', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ member: { findMany } }).availableMembers(' ana ');
 
     const match = { contains: 'ana', mode: 'insensitive' };
     expect(findMany).toHaveBeenCalledWith({
       where: {
-        status: { in: ['approved', 'none'] },
+        status: 'approved',
         dgroupMeetingId: null,
-        dgroupMeetings: { none: {} },
         dgroupInvitations: { none: { status: 'pending' } },
+        OR: [
+          { firstName: match },
+          { lastName: match },
+          { email: match },
+          { mobileNumber: match },
+          { membershipId: match },
+        ],
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 8,
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        membershipId: true,
+      },
+    });
+  });
+
+  it('hides the leader of the meeting being searched', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const findUnique = vi.fn().mockResolvedValue(meeting);
+    await service({
+      member: { findMany },
+      dgroupMeeting: { findUnique },
+    }).availableMembers('ana', ' meet1 ');
+
+    const match = { contains: 'ana', mode: 'insensitive' };
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'meet1' },
+      select: { id: true, leaderId: true },
+    });
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        status: 'approved',
+        dgroupMeetingId: null,
+        dgroupInvitations: { none: { status: 'pending' } },
+        id: { not: 'leader' },
         OR: [
           { firstName: match },
           { lastName: match },
@@ -199,9 +547,8 @@ describe('DgroupService', () => {
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'm2',
-        status: { in: ['approved', 'none'] },
+        status: 'approved',
         dgroupMeetingId: null,
-        dgroupMeetings: { none: {} },
         dgroupInvitations: { none: { status: 'pending' } },
       },
       data: { dgroupMeetingId: 'meet1' },
@@ -236,16 +583,11 @@ describe('DgroupService', () => {
     [
       'pending membership',
       { ...availableMember, status: 'pending' },
-      'approved or dgroup-only',
+      'Only an approved member',
     ],
     [
       'already attending',
       { ...availableMember, dgroupMeetingId: 'other' },
-      'belongs',
-    ],
-    [
-      'already leading',
-      { ...availableMember, dgroupMeetings: [{ id: 'led' }] },
       'belongs',
     ],
     [
@@ -263,6 +605,31 @@ describe('DgroupService', () => {
       expect(prisma.member.updateMany).not.toHaveBeenCalled();
     },
   );
+
+  it('assigns a member who leads a different meeting', async () => {
+    const prisma = assignPrisma({
+      ...availableMember,
+      dgroupMeetings: [{ id: 'led' }],
+    });
+
+    await expect(
+      service(prisma).assign('meet1', { memberId: 'm2' }),
+    ).resolves.toEqual({
+      id: 'm2',
+      firstName: 'Ana',
+      lastName: 'Cruz',
+      membershipId: 'TNC-00002-26',
+    });
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'm2',
+        status: 'approved',
+        dgroupMeetingId: null,
+        dgroupInvitations: { none: { status: 'pending' } },
+      },
+      data: { dgroupMeetingId: 'meet1' },
+    });
+  });
 
   it('rejects an assign that loses a race', async () => {
     const prisma = assignPrisma();
@@ -289,6 +656,117 @@ describe('DgroupService', () => {
     });
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
     expect(result.status).toBe('pending');
+  });
+
+  it('records a pending dgroup request without assigning the meeting', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'inv2',
+      meetingId: 'meet1',
+      memberId: 'm2',
+      status: 'pending',
+    });
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'meet1',
+          leader: { isDgroupLeader: true, status: 'approved' },
+        }),
+      },
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'm2',
+          status: 'pending',
+          dgroupMeetingId: null,
+          dgroupInvitations: [],
+        }),
+      },
+      dgroupInvitation: { create },
+    };
+
+    const result = await service(prisma).requestPending('meet1', {
+      memberId: ' m2 ',
+    });
+
+    expect(prisma.dgroupMeeting.findUnique).toHaveBeenCalledWith({
+      where: { id: 'meet1' },
+      select: {
+        id: true,
+        leader: { select: { isDgroupLeader: true, status: true } },
+      },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: { meetingId: 'meet1', memberId: 'm2', status: 'pending' },
+      select: { id: true, meetingId: true, memberId: true, status: true },
+    });
+    expect(result.status).toBe('pending');
+  });
+
+  it.each([
+    [
+      'approved',
+      {
+        id: 'm2',
+        status: 'approved',
+        dgroupMeetingId: null,
+        dgroupInvitations: [],
+      },
+      ConflictException,
+      'pending registration',
+    ],
+    [
+      'already invited',
+      {
+        id: 'm2',
+        status: 'pending',
+        dgroupMeetingId: null,
+        dgroupInvitations: [{ id: 'inv' }],
+      },
+      ConflictException,
+      'pending dgroup invitation',
+    ],
+  ])(
+    'rejects a pending request when the member is %s',
+    async (_label, member, error, message) => {
+      const create = vi.fn();
+      const prisma = {
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leader: { isDgroupLeader: true, status: 'approved' },
+          }),
+        },
+        member: { findUnique: vi.fn().mockResolvedValue(member) },
+        dgroupInvitation: { create },
+      };
+
+      await expect(
+        service(prisma).requestPending('meet1', { memberId: 'm2' }),
+      ).rejects.toBeInstanceOf(error);
+      await expect(
+        service(prisma).requestPending('meet1', { memberId: 'm2' }),
+      ).rejects.toThrow(message);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects a pending request when the meeting cannot be joined', async () => {
+    const create = vi.fn();
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'meet1',
+          leader: { isDgroupLeader: false, status: 'approved' },
+        }),
+      },
+      member: { findUnique: vi.fn() },
+      dgroupInvitation: { create },
+    };
+
+    await expect(
+      service(prisma).requestPending('meet1', { memberId: 'm2' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.member.findUnique).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('turns a second pending invite into a conflict', async () => {
@@ -449,6 +927,52 @@ describe('DgroupService', () => {
       service(prisma).unassign('missing', 'm2'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('deletes a meeting that has no members', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(meeting),
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    await expect(service(prisma).deleteMeeting('meet1')).resolves.toEqual({
+      deleted: true,
+    });
+    expect(prisma.dgroupMeeting.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'meet1', members: { none: {} } },
+    });
+  });
+
+  it('rejects a delete when the meeting still has members', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(meeting),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+
+    await expect(service(prisma).deleteMeeting('meet1')).rejects.toThrow(
+      'This meeting still has members. Remove them before deleting it.',
+    );
+    expect(prisma.dgroupMeeting.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'meet1', members: { none: {} } },
+    });
+  });
+
+  it('rejects a delete when the meeting is missing', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        deleteMany: vi.fn(),
+      },
+    };
+
+    await expect(
+      service(prisma).deleteMeeting('missing'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.dgroupMeeting.deleteMany).not.toHaveBeenCalled();
   });
 
   it('rejects an unassign when the member is not in that meeting', async () => {

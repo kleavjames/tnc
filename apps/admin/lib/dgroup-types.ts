@@ -5,11 +5,32 @@ export type DgroupMeetingOption = {
   time: string;
 };
 
+export type DgroupPerson = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  attendedDates: string[];
+};
+
+export type DgroupRoster = {
+  id: string;
+  name: string;
+  days: string[];
+  time: string;
+  leader: DgroupPerson;
+  members: DgroupPerson[];
+};
+
 export type DgroupAttendee = {
   id: string;
   firstName: string;
   lastName: string;
   membershipId: string | null;
+};
+
+export type DgroupPendingRequest = {
+  id: string;
+  member: DgroupAttendee;
 };
 
 export type LeaderDgroupMeeting = {
@@ -19,4 +40,9 @@ export type LeaderDgroupMeeting = {
   days: string[];
   time: string;
   members: DgroupAttendee[];
+  pending: DgroupPendingRequest[];
+};
+
+export type AttendedDgroupMeeting = LeaderDgroupMeeting & {
+  leader: DgroupAttendee;
 };

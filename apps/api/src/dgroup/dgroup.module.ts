@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { DgroupController } from './dgroup.controller.js';
+import { PublicDgroupController } from './public-dgroup.controller.js';
 import { DgroupService } from './dgroup.service.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [DgroupController],
+  controllers: [DgroupController, PublicDgroupController],
   providers: [DgroupService],
 })
 export class DgroupModule {}

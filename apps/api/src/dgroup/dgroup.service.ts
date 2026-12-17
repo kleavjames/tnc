@@ -7,6 +7,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  parseAttendance,
   parseLeaderId,
   parseMeetingCreate,
   parseMemberId,
@@ -22,15 +23,44 @@ const attendeeSelect = {
   membershipId: true,
 } as const;
 
+const rosterPersonSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+} as const;
+
 const contains = (search: string) =>
   ({ contains: search, mode: 'insensitive' }) as const;
 
-/** Official or dgroup-only people who attend nothing, lead nothing, and have no pending invite. */
+function formatDate(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** First and last calendar day of the 1–7 month slice that contains `date`. */
+function weekRange(date: string): { start: Date; end: Date } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) {
+    throw new BadRequestException('date must be YYYY-MM-DD');
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const startDay = Math.floor((day - 1) / 7) * 7 + 1;
+  return {
+    start: new Date(Date.UTC(year, month - 1, startDay)),
+    end: new Date(Date.UTC(year, month - 1, Math.min(startDay + 6, last))),
+  };
+}
+
+/** Approved people who attend nothing and have no pending invite. */
 function availableWhere(search?: string): Prisma.MemberWhereInput {
   const where: Prisma.MemberWhereInput = {
-    status: { in: ['approved', 'none'] },
+    status: 'approved',
     dgroupMeetingId: null,
-    dgroupMeetings: { none: {} },
     dgroupInvitations: { none: { status: 'pending' } },
   };
   if (!search) {
@@ -57,32 +87,150 @@ export class DgroupService {
     const data = parseMeetingCreate(body);
     const leader = await this.prisma.member.findUnique({
       where: { id: data.leaderId },
-      select: { id: true, isDgroupLeader: true },
+      select: { id: true },
     });
     if (!leader) {
       throw new NotFoundException('Member not found');
     }
-    if (!leader.isDgroupLeader) {
-      throw new BadRequestException(
-        'Only a dgroup leader can create a meeting.',
-      );
-    }
-    return this.prisma.dgroupMeeting.create({
-      data: {
-        name: data.name,
-        description: data.description,
-        days: data.days,
-        time: data.time,
-        leaderId: leader.id,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      await tx.member.update({
+        where: { id: leader.id },
+        data: { isDgroupLeader: true },
+      });
+      return tx.dgroupMeeting.create({
+        data: {
+          name: data.name,
+          description: data.description,
+          days: data.days,
+          time: data.time,
+          leaderId: leader.id,
+        },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          days: true,
+          time: true,
+        },
+      });
+    });
+  }
+
+  async listRosters() {
+    const meetings = await this.prisma.dgroupMeeting.findMany({
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
       select: {
         id: true,
         name: true,
-        description: true,
         days: true,
         time: true,
+        leader: { select: rosterPersonSelect },
+        members: {
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          select: rosterPersonSelect,
+        },
+        attendances: {
+          orderBy: { date: 'asc' },
+          select: { memberId: true, date: true },
+        },
       },
     });
+
+    return meetings.map((meeting) => {
+      const dates = new Map<string, string[]>();
+      for (const row of meeting.attendances) {
+        const list = dates.get(row.memberId) ?? [];
+        list.push(formatDate(row.date));
+        dates.set(row.memberId, list);
+      }
+      for (const list of dates.values()) list.sort();
+      const withDates = <T extends { id: string }>(person: T) => ({
+        ...person,
+        attendedDates: dates.get(person.id) ?? [],
+      });
+      return {
+        id: meeting.id,
+        name: meeting.name,
+        days: meeting.days,
+        time: meeting.time,
+        leader: withDates(meeting.leader),
+        members: meeting.members.map(withDates),
+      };
+    });
+  }
+
+  async setAttendance(meetingId: string, body: unknown) {
+    const { memberId, date, attended } = parseAttendance(body);
+    const { start, end } = weekRange(date);
+    const meeting = await this.prisma.dgroupMeeting.findUnique({
+      where: { id: meetingId },
+      select: { id: true, leaderId: true },
+    });
+    if (!meeting) {
+      throw new NotFoundException('Meeting not found');
+    }
+    if (meeting.leaderId !== memberId) {
+      const member = await this.prisma.member.findFirst({
+        where: { id: memberId, dgroupMeetingId: meeting.id },
+        select: { id: true },
+      });
+      if (!member) {
+        throw new NotFoundException('Member not found');
+      }
+    }
+    if (attended) {
+      await this.prisma.dgroupAttendance.upsert({
+        where: {
+          meetingId_memberId_date: {
+            meetingId: meeting.id,
+            memberId,
+            date: start,
+          },
+        },
+        create: { meetingId: meeting.id, memberId, date: start },
+        update: {},
+      });
+    } else {
+      await this.prisma.dgroupAttendance.deleteMany({
+        where: {
+          meetingId: meeting.id,
+          memberId,
+          date: { gte: start, lte: end },
+        },
+      });
+    }
+    return { attended };
+  }
+
+  /** The one meeting this person attends, with its leader and members. */
+  async attendedMeeting(memberId: unknown) {
+    const id = parseLeaderId(memberId);
+    if (!id) {
+      throw new NotFoundException('Member not found');
+    }
+    const member = await this.prisma.member.findUnique({
+      where: { id },
+      select: {
+        dgroupMeeting: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            days: true,
+            time: true,
+            leader: { select: attendeeSelect },
+            members: {
+              orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+              select: attendeeSelect,
+            },
+          },
+        },
+      },
+    });
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+    return member.dgroupMeeting;
   }
 
   listMeetings(leaderId?: unknown) {
@@ -107,18 +255,60 @@ export class DgroupService {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
           select: attendeeSelect,
         },
+        invitations: {
+          where: { status: 'pending' },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            member: { select: attendeeSelect },
+          },
+        },
       },
     });
   }
 
-  async availableMembers(search?: unknown) {
+  /** Meetings whose leader is an approved dgroup leader. Public registration search. */
+  async searchLeaderMeetings(search?: unknown) {
+    const text = parseSearch(search);
+    if (!text) {
+      return [];
+    }
+    const match = contains(text);
+    return this.prisma.dgroupMeeting.findMany({
+      where: {
+        leader: {
+          isDgroupLeader: true,
+          status: 'approved',
+          OR: [{ firstName: match }, { lastName: match }],
+        },
+      },
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      take: RESULT_LIMIT,
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: { firstName: true, lastName: true } },
+      },
+    });
+  }
+
+  async availableMembers(search?: unknown, meetingId?: unknown) {
     const text = parseSearch(search);
     if (!text) {
       return [];
     }
 
+    const where = availableWhere(text);
+    const id = typeof meetingId === 'string' ? meetingId.trim() : '';
+    if (id) {
+      const meeting = await this.requireMeeting(id);
+      where.id = { not: meeting.leaderId };
+    }
+
     return this.prisma.member.findMany({
-      where: availableWhere(text),
+      where,
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       take: RESULT_LIMIT,
       select: attendeeSelect,
@@ -158,6 +348,61 @@ export class DgroupService {
       throw new NotFoundException('This member is not in this meeting.');
     }
     return { removed: true };
+  }
+
+  /** Deletes a meeting only when nobody is assigned to it. */
+  async deleteMeeting(meetingId: string) {
+    await this.requireMeeting(meetingId);
+    const deleted = await this.prisma.dgroupMeeting.deleteMany({
+      where: { id: meetingId, members: { none: {} } },
+    });
+    if (deleted.count !== 1) {
+      throw new ConflictException(
+        'This meeting still has members. Remove them before deleting it.',
+      );
+    }
+    return { deleted: true };
+  }
+
+  /** Pending registration asks to join. Approval later accepts and assigns. */
+  async requestPending(meetingId: string, body: unknown) {
+    const memberId = parseMemberId(body);
+    const meeting = await this.requireLedMeeting(meetingId);
+    const member = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: {
+        id: true,
+        status: true,
+        dgroupMeetingId: true,
+        dgroupInvitations: {
+          where: { status: 'pending' },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+    if (member.status !== 'pending') {
+      throw new ConflictException(
+        'Only a pending registration can request a dgroup.',
+      );
+    }
+    if (member.dgroupMeetingId) {
+      throw new ConflictException(
+        'This member already belongs to a dgroup meeting.',
+      );
+    }
+    if (member.dgroupInvitations.length > 0) {
+      throw new ConflictException(
+        'This member already has a pending dgroup invitation.',
+      );
+    }
+    return this.prisma.dgroupInvitation.create({
+      data: { meetingId: meeting.id, memberId, status: 'pending' },
+      select: { id: true, meetingId: true, memberId: true, status: true },
+    });
   }
 
   async invite(meetingId: string, body: unknown) {
@@ -234,6 +479,24 @@ export class DgroupService {
     });
   }
 
+  private async requireLedMeeting(meetingId: string) {
+    const meeting = await this.prisma.dgroupMeeting.findUnique({
+      where: { id: meetingId },
+      select: {
+        id: true,
+        leader: { select: { isDgroupLeader: true, status: true } },
+      },
+    });
+    if (
+      !meeting ||
+      !meeting.leader.isDgroupLeader ||
+      meeting.leader.status !== 'approved'
+    ) {
+      throw new BadRequestException('This dgroup meeting cannot be joined.');
+    }
+    return meeting;
+  }
+
   private async requireMeeting(meetingId: string) {
     const meeting = await this.prisma.dgroupMeeting.findUnique({
       where: { id: meetingId },
@@ -252,7 +515,6 @@ export class DgroupService {
         ...attendeeSelect,
         status: true,
         dgroupMeetingId: true,
-        dgroupMeetings: { select: { id: true }, take: 1 },
         dgroupInvitations: {
           where: { status: 'pending' },
           select: { id: true },
@@ -268,12 +530,12 @@ export class DgroupService {
         'The leader is already part of this meeting.',
       );
     }
-    if (member.status !== 'approved' && member.status !== 'none') {
+    if (member.status !== 'approved') {
       throw new ConflictException(
-        'Only an approved or dgroup-only member can join a dgroup meeting.',
+        'Only an approved member can join a dgroup meeting.',
       );
     }
-    if (member.dgroupMeetingId || member.dgroupMeetings.length > 0) {
+    if (member.dgroupMeetingId) {
       throw new ConflictException(
         'This member already belongs to a dgroup meeting.',
       );

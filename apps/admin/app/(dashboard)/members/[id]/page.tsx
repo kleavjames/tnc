@@ -13,7 +13,10 @@ import {
 import { DgroupMeetingsPanel } from "@/components/dgroup-meetings-panel";
 import { GlcMemberView } from "@/components/glc-member-view";
 import { MemberPersonalTab } from "@/components/member-personal-tab";
-import { listLeaderMeetings } from "@/lib/dgroup-meetings";
+import {
+  getAttendedMeeting,
+  listLeaderMeetings,
+} from "@/lib/dgroup-meetings";
 import { labelize, memberName } from "@/lib/member-display";
 import { listChurchBranches } from "@/lib/church-branches";
 import { getGlcProgress } from "@/lib/glc";
@@ -32,18 +35,19 @@ export default async function MemberPage({
 }) {
   const { id } = await params;
   const { tab, edit } = await searchParams;
-  const [member, branches, progress, meetings] = await Promise.all([
+  const [member, branches, progress, meetings, attended] = await Promise.all([
     getMember(id),
     listChurchBranches(),
     getGlcProgress(id),
     listLeaderMeetings(id),
+    getAttendedMeeting(id),
   ]);
   if (!member) {
     notFound();
   }
 
   const pending = member.status === "pending";
-  const notAMember = member.status === "none";
+  const notAMember = member.membershipType === "dgroup";
   const activeTab =
     tab === "dgroup" || (tab === "glc" && !notAMember) ? tab : "personal";
 
@@ -77,7 +81,7 @@ export default async function MemberPage({
             </div>
             <p className="text-muted-foreground">
               {member.membershipId ??
-                (member.status === "none"
+                (member.membershipType === "dgroup"
                   ? "Not a member"
                   : "Pending registration")}
             </p>
@@ -107,8 +111,8 @@ export default async function MemberPage({
           <TabsContent value="dgroup" className="max-w-5xl">
             <DgroupMeetingsPanel
               leaderId={member.id}
-              canCreate={member.isDgroupLeader}
               meetings={meetings}
+              attended={attended}
             />
           </TabsContent>
 
