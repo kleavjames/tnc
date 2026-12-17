@@ -31,6 +31,7 @@ import { memberName } from "@/lib/member-display";
 import type {
   GlcAttendance,
   GlcAttendanceBook,
+  GlcAttendanceLeader,
   GlcAttendanceLevel,
   GlcAttendanceMember,
   GlcAttendanceSession,
@@ -42,6 +43,7 @@ const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
 
 const PAGE_SIZES = [25, 50, 75, 100] as const;
+const UNASSIGNED = "unassigned";
 
 type PageSize = (typeof PAGE_SIZES)[number];
 
@@ -81,16 +83,18 @@ export function GlcAttendanceView({
   const books = visibleBooks(levels);
   const sessions = books.flatMap((column) => column.sessions);
   const branches = branchOptions(attendance.members);
-  const visibleMembers = attendance.members
-    .filter((member) => branchId === ALL || member.branch.id === branchId)
-    .filter((member) => matchesName(member, query))
-    .slice()
-    .sort(byName);
+  const branchMembers = attendance.members.filter(
+    (member) => branchId === ALL || member.branch.id === branchId,
+  );
+  const visibleTables = attendanceTables(branchMembers).filter((table) =>
+    matchesTable(table, query),
+  );
+  const visibleMembers = visibleTables.flatMap((table) => table.members);
   const stats = summarize(visibleMembers, sessions, overrides);
-  const pageCount = Math.max(1, Math.ceil(visibleMembers.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(visibleTables.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * pageSize;
-  const pageMembers = visibleMembers.slice(pageStart, pageStart + pageSize);
+  const pageTables = visibleTables.slice(pageStart, pageStart + pageSize);
 
   function showPage(nextPage: number) {
     setPage(Math.min(Math.max(nextPage, 1), pageCount));
@@ -167,27 +171,42 @@ export function GlcAttendanceView({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <FilterPills
-          label="Level"
-          value={levelId}
-          options={[
-            { value: ALL, label: "All levels" },
-            ...attendance.levels.map((level) => ({
-              value: level.id,
-              label: level.name,
-            })),
-          ]}
-          onChange={setLevelId}
-        />
-        <FilterPills
-          label="Branch"
-          value={branchId}
-          options={[{ value: ALL, label: "All" }, ...branches]}
-          onChange={(value) => {
-            setBranchId(value);
-            setPage(1);
-          }}
-        />
+        <div className="relative w-full max-w-sm">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Search names..."
+            aria-label="Search names"
+            className="bg-card pl-8"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-6">
+          <FilterPills
+            label="Level"
+            value={levelId}
+            options={[
+              { value: ALL, label: "All levels" },
+              ...attendance.levels.map((level) => ({
+                value: level.id,
+                label: level.name,
+              })),
+            ]}
+            onChange={setLevelId}
+          />
+          <FilterPills
+            label="Branch"
+            value={branchId}
+            options={[{ value: ALL, label: "All" }, ...branches]}
+            onChange={(value) => {
+              setBranchId(value);
+              setPage(1);
+            }}
+          />
+        </div>
       </div>
 
       {error ? (
@@ -200,253 +219,262 @@ export function GlcAttendanceView({
         <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
           No members have started GLC.
         </p>
+      ) : visibleTables.length === 0 ? (
+        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+          {emptyMembersMessage(query, branchId !== ALL)}
+        </p>
       ) : (
-        <div className="overflow-hidden rounded-md border bg-card">
-          <Table className="border-separate border-spacing-0">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
+        <div className="flex flex-col gap-8">
+          {pageTables.map((table) => (
+            <GlcCurriculumTable
+              key={table.id}
+              table={table}
+              levels={levels}
+              books={books}
+              sessions={sessions}
+              overrides={overrides}
+              savingKey={savingKey}
+              onAttended={(member, sessionId, attended) =>
+                void setAttended(member, sessionId, attended)
+              }
+            />
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              Showing {pageStart + 1}–{pageStart + pageTables.length} of{" "}
+              {visibleTables.length}
+            </p>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2">
+                <p className="text-sm text-muted-foreground">Rows</p>
+                <ChoiceGroup
+                  id="glc-page-size"
+                  label="Rows per page"
+                  size="xs"
+                  value={String(pageSize)}
+                  options={PAGE_SIZES.map((size) => ({
+                    value: String(size),
+                    label: String(size),
+                  }))}
+                  onChange={changePageSize}
+                />
+              </div>
+              <AttendancePagination
+                page={currentPage}
+                pageCount={pageCount}
+                onPageChange={showPage}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GlcCurriculumTable({
+  table,
+  levels,
+  books,
+  sessions,
+  overrides,
+  savingKey,
+  onAttended,
+}: {
+  table: AttendanceTable;
+  levels: GlcAttendanceLevel[];
+  books: {
+    book: GlcAttendanceBook;
+    index: number;
+    sessions: GlcAttendanceSession[];
+  }[];
+  sessions: GlcAttendanceSession[];
+  overrides: Record<string, Record<string, boolean>>;
+  savingKey: string | null;
+  onAttended: (
+    member: GlcAttendanceMember,
+    sessionId: string,
+    attended: boolean,
+  ) => void;
+}) {
+  return (
+    <div className="overflow-hidden rounded-md border bg-card">
+      <Table className="border-separate border-spacing-0">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              colSpan={2}
+              style={lockedColumn(
+                `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
+              )}
+              className="sticky left-0 z-30 border-r border-b border-foreground bg-foreground text-background"
+            >
+              <span
+                title={table.leader ? memberName(table.leader) : undefined}
+                className="block truncate text-xs font-bold tracking-[0.16em] uppercase"
+              >
+                {table.leader ? memberName(table.leader) : "No dgroup"}
+              </span>
+            </TableHead>
+            {levels.map((level) => {
+              const count = sessionCount(level);
+              if (count === 0) {
+                return null;
+              }
+              return (
                 <TableHead
-                  colSpan={2}
-                  style={lockedColumn(`calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`)}
-                  className="sticky left-0 z-30 border-r border-b border-foreground bg-foreground text-background"
+                  key={level.id}
+                  colSpan={count}
+                  title={level.title}
+                  className="border-r border-b border-foreground/80 bg-foreground text-center text-background"
                 >
-                  <span className="text-xs font-bold tracking-[0.16em] uppercase">
-                    Curriculum
+                  <span className="text-xs font-bold tracking-[0.14em] uppercase">
+                    {level.name}
                   </span>
                 </TableHead>
-                {levels.map((level) => {
-                  const count = sessionCount(level);
-                  if (count === 0) {
-                    return null;
-                  }
-                  return (
-                    <TableHead
-                      key={level.id}
-                      colSpan={count}
-                      title={level.title}
-                      className="border-r border-b border-foreground/80 bg-foreground text-center text-background"
-                    >
-                      <span className="text-xs font-bold tracking-[0.14em] uppercase">
-                        {level.name}
-                      </span>
-                    </TableHead>
-                  );
-                })}
-              </TableRow>
-              <TableRow className="hover:bg-transparent">
+              );
+            })}
+          </TableRow>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              colSpan={2}
+              style={lockedColumn(
+                `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
+              )}
+              className="sticky left-0 z-30 border-r border-b bg-primary/15"
+            />
+            {books.map((column) => (
+              <TableHead
+                key={column.book.id}
+                colSpan={column.sessions.length}
+                title={column.book.title}
+                className={cn(
+                  "border-r border-b text-center font-bold text-primary whitespace-normal",
+                  bookTone(column.index),
+                )}
+              >
+                Book {column.book.number}
+              </TableHead>
+            ))}
+          </TableRow>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              style={lockedColumn(MEMBER_COLUMN)}
+              className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+            >
+              Member
+            </TableHead>
+            <TableHead
+              style={{
+                ...lockedColumn(PROGRESS_COLUMN),
+                left: MEMBER_COLUMN,
+              }}
+              className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+            >
+              Progress
+            </TableHead>
+            {books.flatMap((column) =>
+              column.sessions.map((session, sessionIndex) => (
                 <TableHead
-                  colSpan={2}
-                  style={lockedColumn(`calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`)}
-                  className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
+                  key={session.id}
+                  title={session.title}
+                  className={cn(
+                    "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                    bookTone(column.index),
+                    sessionIndex === column.sessions.length - 1 && "border-r",
+                  )}
                 >
-                  <div className="relative">
-                    <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={query}
-                      onChange={(event) => {
-                        setQuery(event.target.value);
-                        setPage(1);
-                      }}
-                      placeholder="Search names..."
-                      aria-label="Search names"
-                      className="bg-card pl-8"
-                    />
-                  </div>
+                  Session
+                  <span className="block">{session.number}</span>
                 </TableHead>
-                {books.map((column) => (
-                  <TableHead
-                    key={column.book.id}
-                    colSpan={column.sessions.length}
-                    title={column.book.title}
-                    className={cn(
-                      "border-r border-b text-center font-bold text-primary whitespace-normal",
-                      bookTone(column.index),
-                    )}
-                  >
-                    Book {column.book.number}
-                  </TableHead>
-                ))}
-              </TableRow>
-              <TableRow className="hover:bg-transparent">
-                <TableHead
+              )),
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {table.members.map((member) => {
+            const attended = countAttended(member, sessions, overrides);
+            const total = sessions.length;
+            const percent =
+              total === 0 ? 0 : Math.round((attended / total) * 100);
+            return (
+              <TableRow key={member.id} className="group hover:bg-transparent">
+                <TableCell
                   style={lockedColumn(MEMBER_COLUMN)}
-                  className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+                  className="sticky left-0 z-10 bg-card whitespace-normal group-hover:bg-muted/50"
                 >
-                  Member
-                </TableHead>
-                <TableHead
+                  <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                    <Avatar>
+                      <AvatarFallback className={avatarTone(member.id)}>
+                        {initials(member)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/members/${member.id}`}
+                        title={memberName(member)}
+                        className="block font-semibold hover:underline"
+                      >
+                        <MarqueeName name={memberName(member)} />
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {member.branch.branch}
+                      </p>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell
                   style={{
                     ...lockedColumn(PROGRESS_COLUMN),
                     left: MEMBER_COLUMN,
                   }}
-                  className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+                  className="sticky z-10 border-r bg-card shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)] group-hover:bg-muted/50"
                 >
-                  Progress
-                </TableHead>
+                  <div className="flex w-full flex-col gap-1">
+                    <span className="text-sm font-medium">
+                      {attended}/{total}
+                    </span>
+                    <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <span
+                        className="block h-full rounded-full bg-primary"
+                        style={{ width: `${percent}%` }}
+                      />
+                    </span>
+                  </div>
+                </TableCell>
                 {books.flatMap((column) =>
-                  column.sessions.map((session, sessionIndex) => (
-                    <TableHead
-                      key={session.id}
-                      title={session.title}
-                      className={cn(
-                        "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
-                        bookTone(column.index),
-                        sessionIndex === column.sessions.length - 1 &&
-                          "border-r",
-                      )}
-                    >
-                      Session
-                      <span className="block">{session.number}</span>
-                    </TableHead>
-                  )),
+                  column.sessions.map((session, sessionIndex) => {
+                    const checked = isAttended(member, session.id, overrides);
+                    const key = `${member.id}:${session.id}`;
+                    return (
+                      <TableCell
+                        key={session.id}
+                        className={cn(
+                          "text-center",
+                          bookTone(column.index),
+                          sessionIndex === column.sessions.length - 1 &&
+                            "border-r",
+                        )}
+                      >
+                        <div className="flex justify-center">
+                          <Checkbox
+                            checked={checked}
+                            disabled={savingKey === key}
+                            aria-label={`${memberName(member)}, ${session.title}`}
+                            onCheckedChange={(value) =>
+                              onAttended(member, session.id, value === true)
+                            }
+                          />
+                        </div>
+                      </TableCell>
+                    );
+                  }),
                 )}
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibleMembers.length === 0 ? (
-                <TableRow className="hover:bg-transparent">
-                  <TableCell
-                    colSpan={2}
-                    style={lockedColumn(
-                      `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
-                    )}
-                    className="sticky left-0 z-10 border-r bg-card text-sm whitespace-normal text-muted-foreground"
-                  >
-                    {emptyMembersMessage(query, branchId !== ALL)}
-                  </TableCell>
-                </TableRow>
-              ) : null}
-              {pageMembers.map((member) => {
-                const attended = countAttended(member, sessions, overrides);
-                const total = sessions.length;
-                const percent =
-                  total === 0 ? 0 : Math.round((attended / total) * 100);
-                return (
-                  <TableRow
-                    key={member.id}
-                    className="group hover:bg-transparent"
-                  >
-                    <TableCell
-                      style={lockedColumn(MEMBER_COLUMN)}
-                      className="sticky left-0 z-10 bg-card whitespace-normal group-hover:bg-muted/50"
-                    >
-                      <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-                        <Avatar>
-                          <AvatarFallback className={avatarTone(member.id)}>
-                            {initials(member)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <Link
-                            href={`/members/${member.id}`}
-                            title={memberName(member)}
-                            className="block font-semibold hover:underline"
-                          >
-                            <MarqueeName name={memberName(member)} />
-                          </Link>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {member.branch.branch}
-                          </p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell
-                      style={{
-                        ...lockedColumn(PROGRESS_COLUMN),
-                        left: MEMBER_COLUMN,
-                      }}
-                      className="sticky z-10 border-r bg-card shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)] group-hover:bg-muted/50"
-                    >
-                      <div className="flex w-full flex-col gap-1">
-                        <span className="text-sm font-medium">
-                          {attended}/{total}
-                        </span>
-                        <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                          <span
-                            className="block h-full rounded-full bg-primary"
-                            style={{ width: `${percent}%` }}
-                          />
-                        </span>
-                      </div>
-                    </TableCell>
-                    {books.flatMap((column) =>
-                      column.sessions.map((session, sessionIndex) => {
-                        const checked = isAttended(
-                          member,
-                          session.id,
-                          overrides,
-                        );
-                        const key = `${member.id}:${session.id}`;
-                        return (
-                          <TableCell
-                            key={session.id}
-                            className={cn(
-                              "text-center",
-                              bookTone(column.index),
-                              sessionIndex === column.sessions.length - 1 &&
-                                "border-r",
-                            )}
-                          >
-                            <div className="flex justify-center">
-                              <Checkbox
-                                checked={checked}
-                                disabled={savingKey === key}
-                                aria-label={`${memberName(member)}, ${session.title}`}
-                                onCheckedChange={(value) =>
-                                  void setAttended(
-                                    member,
-                                    session.id,
-                                    value === true,
-                                  )
-                                }
-                              />
-                            </div>
-                          </TableCell>
-                        );
-                      }),
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-
-      {attendance.members.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            {visibleMembers.length === 0
-              ? `Showing 0 members · ${sessions.length} sessions`
-              : `Showing ${pageStart + 1}–${pageStart + pageMembers.length} of ${visibleMembers.length} members · ${sessions.length} sessions`}
-          </p>
-          <div className="flex flex-wrap items-center gap-4">
-            {visibleMembers.length > 0 ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm text-muted-foreground">Rows</p>
-                  <ChoiceGroup
-                    id="glc-page-size"
-                    label="Rows per page"
-                    size="xs"
-                    value={String(pageSize)}
-                    options={PAGE_SIZES.map((size) => ({
-                      value: String(size),
-                      label: String(size),
-                    }))}
-                    onChange={changePageSize}
-                  />
-                </div>
-                <AttendancePagination
-                  page={currentPage}
-                  pageCount={pageCount}
-                  onPageChange={showPage}
-                />
-              </>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+            );
+          })}
+        </TableBody>
+      </Table>
     </div>
   );
 }
@@ -676,6 +704,81 @@ function branchOptions(
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+type AttendanceTable = {
+  id: string;
+  leader: GlcAttendanceLeader | null;
+  members: GlcAttendanceMember[];
+};
+
+function attendanceTables(members: GlcAttendanceMember[]): AttendanceTable[] {
+  const groups = new Map<
+    string,
+    AttendanceTable & { leader: GlcAttendanceLeader }
+  >();
+  const unassigned: GlcAttendanceMember[] = [];
+
+  for (const member of members) {
+    const leader = member.leader;
+    if (!leader || leader.id === member.id) {
+      unassigned.push(member);
+      continue;
+    }
+    const existing = groups.get(leader.id);
+    if (!existing) {
+      groups.set(leader.id, {
+        id: leader.id,
+        leader,
+        members: [member],
+      });
+      continue;
+    }
+    if (existing.members.some((item) => item.id === member.id)) {
+      continue;
+    }
+    existing.members.push(member);
+  }
+
+  const tables: AttendanceTable[] = [...groups.values()].sort((a, b) =>
+    byName(a.leader, b.leader),
+  );
+  for (const table of tables) {
+    table.members.sort(byName);
+  }
+
+  const trailing = uniqueMembers(unassigned).sort(byName);
+  if (trailing.length > 0) {
+    tables.push({ id: UNASSIGNED, leader: null, members: trailing });
+  }
+  return tables;
+}
+
+function uniqueMembers(members: GlcAttendanceMember[]): GlcAttendanceMember[] {
+  const seen = new Set<string>();
+  const unique: GlcAttendanceMember[] = [];
+  for (const member of members) {
+    if (seen.has(member.id)) {
+      continue;
+    }
+    seen.add(member.id);
+    unique.push(member);
+  }
+  return unique;
+}
+
+function matchesTable(table: AttendanceTable, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+  if (
+    table.leader &&
+    memberName(table.leader).toLowerCase().includes(normalized)
+  ) {
+    return true;
+  }
+  return table.members.some((member) => matchesName(member, query));
+}
+
 function matchesName(member: GlcAttendanceMember, query: string): boolean {
   const normalized = query.trim().toLowerCase();
   if (!normalized) {
@@ -691,7 +794,10 @@ function emptyMembersMessage(query: string, branchFiltered: boolean): string {
   return "No members match these filters.";
 }
 
-function byName(a: GlcAttendanceMember, b: GlcAttendanceMember): number {
+function byName(
+  a: { firstName: string; lastName: string },
+  b: { firstName: string; lastName: string },
+): number {
   return (
     a.lastName.localeCompare(b.lastName) ||
     a.firstName.localeCompare(b.firstName)
@@ -744,7 +850,7 @@ function isAttended(
   return member.attendedSessionIds.includes(sessionId);
 }
 
-function initials(member: GlcAttendanceMember): string {
+function initials(member: { firstName: string; lastName: string }): string {
   return `${member.firstName.charAt(0)}${member.lastName.charAt(0)}`.toUpperCase();
 }
 

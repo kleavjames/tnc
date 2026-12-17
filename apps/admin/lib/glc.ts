@@ -167,12 +167,14 @@ function parseAttendanceMember(value: unknown): GlcAttendance["members"] {
   }
   const record = value as Record<string, unknown>;
   const attendedSessionIds = stringList(record.attendedSessionIds);
+  const leader = parseLeader(record.leader);
   if (
     typeof record.id !== "string" ||
     typeof record.firstName !== "string" ||
     typeof record.lastName !== "string" ||
     !isBranch(record.branch) ||
-    !attendedSessionIds
+    !attendedSessionIds ||
+    leader === undefined
   ) {
     return [];
   }
@@ -183,8 +185,33 @@ function parseAttendanceMember(value: unknown): GlcAttendance["members"] {
       lastName: record.lastName,
       branch: record.branch,
       attendedSessionIds,
+      leader,
     },
   ];
+}
+
+function parseLeader(
+  value: unknown,
+): GlcAttendance["members"][number]["leader"] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.id !== "string" ||
+    typeof record.firstName !== "string" ||
+    typeof record.lastName !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    id: record.id,
+    firstName: record.firstName,
+    lastName: record.lastName,
+  };
 }
 
 function stringList(value: unknown): string[] | null {

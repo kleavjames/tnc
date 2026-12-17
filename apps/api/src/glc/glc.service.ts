@@ -44,12 +44,19 @@ type ProgressRow = {
   sessions: { sessionId: string; attended: boolean }[];
 };
 
+export type GlcAttendanceLeader = {
+  id: string;
+  firstName: string;
+  lastName: string;
+};
+
 export type GlcAttendanceMember = {
   id: string;
   firstName: string;
   lastName: string;
   branch: { id: string; name: string; branch: string };
   attendedSessionIds: string[];
+  leader: GlcAttendanceLeader | null;
 };
 
 export type GlcAttendanceView = {
@@ -100,6 +107,13 @@ export class GlcService {
               firstName: true,
               lastName: true,
               branch: { select: { id: true, name: true, branch: true } },
+              dgroupMeeting: {
+                select: {
+                  leader: {
+                    select: { id: true, firstName: true, lastName: true },
+                  },
+                },
+              },
             },
           },
         },
@@ -117,6 +131,7 @@ export class GlcService {
         firstName: row.member.firstName,
         lastName: row.member.lastName,
         branch: row.member.branch,
+        leader: row.member.dgroupMeeting?.leader ?? null,
         attendedSessionIds: row.sessions
           .filter((session) => session.attended)
           .map((session) => session.sessionId),

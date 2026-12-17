@@ -170,6 +170,9 @@ describe('GlcService', () => {
           firstName: 'Bea',
           lastName: 'Ramos',
           branch: { id: 'br1', name: 'TNC', branch: 'Northgate' },
+          dgroupMeeting: {
+            leader: { id: 'm0', firstName: 'Ana', lastName: 'Cruz' },
+          },
         },
       },
     ]);
@@ -187,6 +190,13 @@ describe('GlcService', () => {
             firstName: true,
             lastName: true,
             branch: { select: { id: true, name: true, branch: true } },
+            dgroupMeeting: {
+              select: {
+                leader: {
+                  select: { id: true, firstName: true, lastName: true },
+                },
+              },
+            },
           },
         },
       },
@@ -202,6 +212,7 @@ describe('GlcService', () => {
         firstName: 'Bea',
         lastName: 'Ramos',
         branch: { id: 'br1', name: 'TNC', branch: 'Northgate' },
+        leader: { id: 'm0', firstName: 'Ana', lastName: 'Cruz' },
         attendedSessionIds: ['s1'],
       },
     ]);
