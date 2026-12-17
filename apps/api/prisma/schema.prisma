@@ -31,12 +31,13 @@ enum ArticleLanguage {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  username     String    @unique
-  passwordHash String
-  sessions     Session[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                String             @id @default(cuid())
+  username          String             @unique
+  passwordHash      String
+  sessions          Session[]
+  pushSubscriptions PushSubscription[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   @@map("users")
 }
@@ -52,6 +53,21 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// Browser push endpoint for one signed-in admin. A user can have several devices.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 /// A named collection of articles. The cover lives in Cloudflare R2; `imageKey` is the object key.

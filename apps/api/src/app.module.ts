@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { DgroupModule } from './dgroup/dgroup.module.js';
+import { PushModule } from './push/push.module.js';
 import { TelnyxModule } from './telnyx/telnyx.module.js';
 
 @Module({
@@ -26,6 +27,7 @@ import { TelnyxModule } from './telnyx/telnyx.module.js';
     StorageModule,
     DgroupModule,
     TelnyxModule,
+    PushModule,
   ],
   controllers: [AppController],
   providers: [AppService],
