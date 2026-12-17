@@ -448,6 +448,28 @@ describe('DgroupService', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 
+  it('lists every meeting led by an approved dgroup leader', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).listLeaderMeetings();
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        leader: {
+          isDgroupLeader: true,
+          status: 'approved',
+        },
+      },
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: { firstName: true, lastName: true } },
+      },
+    });
+  });
+
   it('searches meetings led by an approved dgroup leader', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ dgroupMeeting: { findMany } }).searchLeaderMeetings(

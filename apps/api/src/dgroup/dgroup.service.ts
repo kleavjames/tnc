@@ -16,6 +16,14 @@ import {
 
 const RESULT_LIMIT = 8;
 
+const leaderMeetingSelect = {
+  id: true,
+  name: true,
+  days: true,
+  time: true,
+  leader: { select: { firstName: true, lastName: true } },
+} as const;
+
 const attendeeSelect = {
   id: true,
   firstName: true,
@@ -274,6 +282,20 @@ export class DgroupService {
     });
   }
 
+  /** Every meeting led by an approved dgroup leader. Admin directory. */
+  listLeaderMeetings() {
+    return this.prisma.dgroupMeeting.findMany({
+      where: {
+        leader: {
+          isDgroupLeader: true,
+          status: 'approved',
+        },
+      },
+      orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
+      select: leaderMeetingSelect,
+    });
+  }
+
   /** Meetings whose leader is an approved dgroup leader. Public registration search. */
   async searchLeaderMeetings(search?: unknown) {
     const text = parseSearch(search);
@@ -291,13 +313,7 @@ export class DgroupService {
       },
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
       take: RESULT_LIMIT,
-      select: {
-        id: true,
-        name: true,
-        days: true,
-        time: true,
-        leader: { select: { firstName: true, lastName: true } },
-      },
+      select: leaderMeetingSelect,
     });
   }
 
