@@ -155,6 +155,42 @@ export class MembersService {
     });
   }
 
+  /** Admin directory entry. Always an approved dgroup person, with no membership ID. */
+  async createAccepted(body: unknown) {
+    const { dgroupMeetings, dgroupMeetingId, ...profile } =
+      parseMemberCreate(body);
+    await this.requireBranch(profile.branchId);
+    await this.requireUniqueName(profile.firstName, profile.lastName);
+    if (dgroupMeetingId) {
+      await this.requireJoinableMeeting(dgroupMeetingId);
+    }
+
+    const role = await this.prisma.role.findUnique({
+      where: { name: DEFAULT_ROLE },
+      select: { id: true },
+    });
+
+    return this.prisma.$transaction(async (tx) => {
+      return tx.member.create({
+        data: {
+          ...profile,
+          membershipType: 'dgroup',
+          status: 'approved',
+          roles: role ? { connect: { id: role.id } } : undefined,
+          dgroupMeetings:
+            dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
+          ...(dgroupMeetingId ? { dgroupMeetingId } : {}),
+        },
+        select: {
+          id: true,
+          membershipId: true,
+          status: true,
+          membershipType: true,
+        },
+      });
+    });
+  }
+
   async update(id: string, body: unknown) {
     const data = parseMemberUpdate(body);
     if (data.branchId) {
@@ -172,6 +208,37 @@ export class MembersService {
       update.baptism = baptism;
     }
     try {
+      if (data.membershipType === 'member') {
+        const promoted = await this.prisma.$transaction(async (tx) => {
+          const current = await tx.member.findUnique({
+            where: { id },
+            select: { membershipId: true, status: true },
+          });
+          if (!current) {
+            throw new NotFoundException('Member not found');
+          }
+          if (current.status === 'approved' && !current.membershipId) {
+            const rows = await tx.$queryRaw<Array<{ membershipId: string }>>`
+              SELECT tnc_membership_id() AS "membershipId"
+            `;
+            const membershipId = rows[0]?.membershipId;
+            if (!membershipId) {
+              throw new Error('Could not assign a membership ID');
+            }
+            update.membershipId = membershipId;
+          }
+          return tx.member.update({
+            where: { id },
+            data: update,
+            select: memberSelect,
+          });
+        });
+        if (typeof update.membershipId === 'string') {
+          await this.notifyApproved(promoted);
+        }
+        return toMember(promoted);
+      }
+
       const member = await this.prisma.member.update({
         where: { id },
         data: update,

@@ -137,6 +137,13 @@ export function parseMemberUpdate(body: unknown): MemberUpdate {
       'isDgroupLeader',
     );
   }
+  if ('membershipType' in record) {
+    update.membershipType = oneOf(
+      record.membershipType,
+      MEMBERSHIP_TYPES,
+      'membershipType',
+    );
+  }
   if ('preTrueLife' in record) {
     update.preTrueLife = requiredBoolean(record.preTrueLife, 'preTrueLife');
   }

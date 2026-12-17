@@ -190,6 +190,94 @@ describe('MembersService', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('creates an approved dgroup member without a membership id', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'approved',
+      membershipType: 'dgroup',
+    });
+    const invite = vi.fn();
+    const result = await service(
+      withTransaction({
+        churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupInvitation: { create: invite },
+      }),
+    ).createAccepted({ ...body, membershipType: 'member', status: 'pending' });
+
+    const { data } = create.mock.calls[0][0];
+    expect(data.status).toBe('approved');
+    expect(data.membershipType).toBe('dgroup');
+    expect(data.membershipId).toBeUndefined();
+    expect(data.roles).toEqual({ connect: { id: 'r1' } });
+    expect(data.dgroupMeeting).toBeUndefined();
+    expect(invite).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      id: 'm1',
+      membershipId: null,
+      status: 'approved',
+      membershipType: 'dgroup',
+    });
+  });
+
+  it('places an admin-created member in the chosen meeting', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'approved',
+    });
+    const invite = vi.fn();
+    await service(
+      withTransaction({
+        churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leader: { isDgroupLeader: true, status: 'approved' },
+          }),
+        },
+        dgroupInvitation: { create: invite },
+      }),
+    ).createAccepted({ ...body, dgroupMeetingId: ' meet1 ' });
+
+    expect(create.mock.calls[0][0].data.dgroupMeetingId).toBe('meet1');
+    expect(create.mock.calls[0][0].data.membershipId).toBeUndefined();
+    expect(invite).not.toHaveBeenCalled();
+  });
+
+  it('creates leader meetings for an admin-created member', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'approved',
+    });
+    await service(
+      withTransaction({
+        churchBranch: { findUnique: vi.fn().mockResolvedValue({ id: 'b1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue(null) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupInvitation: { create: vi.fn() },
+      }),
+    ).createAccepted({
+      ...body,
+      isDgroupLeader: true,
+      dgroupMeetings: [{ name: 'Youth', days: ['friday'], time: '19:00' }],
+    });
+
+    const { data } = create.mock.calls[0][0];
+    expect(data.membershipType).toBe('dgroup');
+    expect(data.status).toBe('approved');
+    expect(data.dgroupMeetings).toEqual({
+      create: [
+        { name: 'Youth', description: '', days: ['friday'], time: '19:00' },
+      ],
+    });
+  });
+
   it('rejects an unknown branch without creating a member', async () => {
     const create = vi.fn();
     await expect(
@@ -444,6 +532,84 @@ describe('MembersService', () => {
         data: { status: 'approved', membershipId: 'TNC-00002-26' },
       }),
     );
+  });
+
+  it('assigns a membership id when an approved dgroup person becomes a member', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      membershipId: 'TNC-00003-26',
+      membershipType: 'member',
+      mobileNumber: '09171234567',
+    });
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValue([{ membershipId: 'TNC-00003-26' }]);
+    const sendSms = vi.fn().mockResolvedValue({});
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          status: 'approved',
+        }),
+        update,
+      },
+      $queryRaw: queryRaw,
+    };
+
+    const member = await service(withTransaction(prisma), { sendSms }).update(
+      'm1',
+      { membershipType: 'member' },
+    );
+
+    expect(queryRaw).toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'm1' },
+        data: { membershipType: 'member', membershipId: 'TNC-00003-26' },
+      }),
+    );
+    expect(member.membershipId).toBe('TNC-00003-26');
+    expect(sendSms).toHaveBeenCalledWith(
+      '09171234567',
+      'Your TNC membership is approved. Your membership ID is TNC-00003-26.',
+    );
+  });
+
+  it('changes a pending dgroup person to member without a membership id', async () => {
+    const update = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      status: 'pending',
+      membershipId: null,
+      membershipType: 'member',
+      mobileNumber: '09171234567',
+    });
+    const queryRaw = vi.fn();
+    const sendSms = vi.fn();
+    const prisma = {
+      member: {
+        findUnique: vi.fn().mockResolvedValue({
+          membershipId: null,
+          status: 'pending',
+        }),
+        update,
+      },
+      $queryRaw: queryRaw,
+    };
+
+    const member = await service(withTransaction(prisma), { sendSms }).update(
+      'm1',
+      { membershipType: 'member' },
+    );
+
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'm1' },
+        data: { membershipType: 'member' },
+      }),
+    );
+    expect(member.membershipId).toBeNull();
+    expect(sendSms).not.toHaveBeenCalled();
   });
 
   it('deletes a rejected member', async () => {
