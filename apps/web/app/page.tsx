@@ -9,7 +9,7 @@ const websiteJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: "True North Church",
-  url: "https://tnc.org.ph",
+  url: "https://www.tnc.org.ph",
 };
 
 export const metadata: Metadata = {

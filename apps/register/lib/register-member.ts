@@ -14,6 +14,7 @@ export type RegisterMemberInput = {
   branchId: string;
   isDgroupLeader: boolean;
   membershipType: "member" | "dgroup";
+  dgroupMeetingId?: string;
   dgroupMeetings?: {
     name: string;
     description: string;

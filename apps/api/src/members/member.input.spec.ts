@@ -32,7 +32,18 @@ describe('parseMemberCreate', () => {
       isDgroupLeader: false,
       membershipType: 'member',
       dgroupMeetings: [],
+      dgroupMeetingId: null,
     });
+  });
+
+  it('keeps an optional dgroup meeting id', () => {
+    expect(
+      parseMemberCreate({ ...valid, dgroupMeetingId: ' meet1 ' })
+        .dgroupMeetingId,
+    ).toBe('meet1');
+    expect(
+      parseMemberCreate({ ...valid, dgroupMeetingId: ' ' }).dgroupMeetingId,
+    ).toBeNull();
   });
 
   it('defaults membershipType to member when omitted', () => {
@@ -55,6 +66,7 @@ describe('parseMemberCreate', () => {
     ['a future birthdate', { birthdate: '2999-01-01' }],
     ['a missing branch', { branchId: '' }],
     ['a bad membership type', { membershipType: 'guest' }],
+    ['a bad dgroup meeting', { dgroupMeetingId: 4 }],
   ])('rejects %s', (_label, patch) => {
     expect(() => parseMemberCreate({ ...valid, ...patch })).toThrow(
       BadRequestException,
@@ -118,9 +130,11 @@ describe('parseMemberUpdate', () => {
   });
 
   it('ignores status so an update cannot approve a member', () => {
-    expect(parseMemberUpdate({ lastName: 'Cruz', status: 'approved' })).toEqual({
-      lastName: 'Cruz',
-    });
+    expect(parseMemberUpdate({ lastName: 'Cruz', status: 'approved' })).toEqual(
+      {
+        lastName: 'Cruz',
+      },
+    );
   });
 
   it('rejects an empty update', () => {
@@ -133,7 +147,11 @@ describe('parseMemberUpdate', () => {
 describe('parseMemberFilters', () => {
   it('reads status, branch and search', () => {
     expect(
-      parseMemberFilters({ status: 'pending', branchId: 'b1', search: ' mar ' }),
+      parseMemberFilters({
+        status: 'pending',
+        branchId: 'b1',
+        search: ' mar ',
+      }),
     ).toEqual({ status: 'pending', branchId: 'b1', search: 'mar' });
   });
 

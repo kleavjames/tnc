@@ -44,7 +44,11 @@ import {
   TableRow,
 } from "@repo/ui/components/table";
 import { ChoiceGroup } from "@repo/ui/choice-group";
-import { branchLabel, labelize, memberName } from "../lib/member-display";
+import {
+  AssignDgroupDialog,
+  assignMemberToMeeting,
+} from "./assign-dgroup-dialog";
+import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
 
 const ALL = "all";
@@ -71,8 +75,8 @@ const CIVIL_STATUSES = [
 
 const MEMBERSHIP_TYPES = [
   { value: ALL, label: "All" },
-  { value: "members", label: "Members" },
-  { value: "none", label: "None" },
+  { value: "member", label: "Members" },
+  { value: "dgroup", label: "Dgroup" },
 ] as const;
 
 const PAGE_SIZES = [25, 50, 75, 100] as const;
@@ -86,7 +90,6 @@ export function MembersView({
   members: Member[];
   pendingCount: number;
 }) {
-  const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [branchId, setBranchId] = React.useState(ALL);
   const [gender, setGender] =
@@ -238,10 +241,13 @@ export function MembersView({
             <TableHeader>
               <TableRow>
                 <TableHead className="font-bold text-muted-foreground">
-                  Membership ID
+                  Name
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
-                  Name
+                  DGroup
+                </TableHead>
+                <TableHead className="font-bold text-muted-foreground">
+                  Membership ID
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
                   Mobile
@@ -250,45 +256,13 @@ export function MembersView({
                   Email
                 </TableHead>
                 <TableHead className="font-bold text-muted-foreground">
-                  Branch
-                </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
                   Actions
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {pageMembers.map((member) => (
-                <TableRow
-                  key={member.id}
-                  className="group cursor-pointer"
-                  onClick={() => {
-                    if (window.getSelection()?.toString()) {
-                      return;
-                    }
-                    router.push(`/members/${member.id}`);
-                  }}
-                >
-                  <TableCell className="font-medium">
-                    {member.membershipId ?? "—"}
-                  </TableCell>
-                  <TableCell>
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      {memberName(member)}
-                      {member.status === "none" ? (
-                        <Badge variant="tertiary">
-                          {labelize(member.status)}
-                        </Badge>
-                      ) : null}
-                    </span>
-                  </TableCell>
-                  <TableCell>{member.mobileNumber}</TableCell>
-                  <TableCell>{member.email ?? "—"}</TableCell>
-                  <TableCell>{branchLabel(member.branch)}</TableCell>
-                  <TableCell onClick={(event) => event.stopPropagation()}>
-                    <MemberActions member={member} />
-                  </TableCell>
-                </TableRow>
+                <MemberRow key={member.id} member={member} />
               ))}
             </TableBody>
           </Table>
@@ -328,12 +302,58 @@ export function MembersView({
   );
 }
 
-function MemberActions({ member }: { member: Member }) {
+function MemberRow({ member }: { member: Member }) {
+  const router = useRouter();
+  const [assignOpen, setAssignOpen] = React.useState(false);
+  const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
+
+  return (
+    <TableRow
+      className="group cursor-pointer"
+      onClick={() => {
+        if (window.getSelection()?.toString()) {
+          return;
+        }
+        router.push(`/members/${member.id}`);
+      }}
+    >
+      <TableCell>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {memberName(member)}
+        </span>
+      </TableCell>
+      <TableCell>{dgroupStatus(member, () => setAssignOpen(true))}</TableCell>
+      <TableCell className="font-medium">
+        {member.membershipId ?? "—"}
+      </TableCell>
+      <TableCell>{member.mobileNumber}</TableCell>
+      <TableCell>{member.email ?? "—"}</TableCell>
+      <TableCell onClick={(event) => event.stopPropagation()}>
+        <MemberActions
+          member={member}
+          assignOpen={canAssignDgroup ? assignOpen : false}
+          onAssignOpenChange={setAssignOpen}
+        />
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function MemberActions({
+  member,
+  assignOpen,
+  onAssignOpenChange,
+}: {
+  member: Member;
+  assignOpen: boolean;
+  onAssignOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const name = memberName(member);
+  const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
 
   function onOpenChange(open: boolean) {
     if (deleting) {
@@ -389,6 +409,14 @@ function MemberActions({ member }: { member: Member }) {
         </p>
         {error ? <p className="text-destructive">{error}</p> : null}
       </Modal>
+      {canAssignDgroup ? (
+        <AssignDgroupDialog
+          member={member}
+          open={assignOpen}
+          onOpenChange={onAssignOpenChange}
+          onAssign={(meeting) => assignMemberToMeeting(member.id, meeting.id)}
+        />
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
           <MoreHorizontalIcon />
@@ -401,13 +429,18 @@ function MemberActions({ member }: { member: Member }) {
             >
               Edit
             </DropdownMenuItem>
+            {canAssignDgroup ? (
+              <DropdownMenuItem onClick={() => onAssignOpenChange(true)}>
+                Assign dgroup
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               variant="destructive"
               onClick={() => setConfirmOpen(true)}
             >
               Delete
             </DropdownMenuItem>
-            {member.status === "none" ? null : (
+            {member.membershipType === "dgroup" ? null : (
               <DropdownMenuItem
                 onClick={() => router.push(`/members/${member.id}?tab=glc`)}
               >
@@ -537,6 +570,35 @@ function FilterGroup<T extends string>({
   );
 }
 
+function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
+  if (member.isDgroupLeader) {
+    return (
+      <span className="text-xs bg-primary text-white px-2 py-1 rounded-md">
+        Leader
+      </span>
+    );
+  }
+  if (member.dgroupMeeting) {
+    return (
+      <span className="text-xs bg-foreground text-background px-2 py-1 rounded-md">
+        Member
+      </span>
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={(event) => {
+        event.stopPropagation();
+        onAssign();
+      }}
+    >
+      Assign dgroup
+    </Button>
+  );
+}
+
 function churchBranches(members: Member[]): Member["branch"][] {
   const byId = new Map<string, Member["branch"]>();
   for (const member of members) {
@@ -580,10 +642,10 @@ function filterMembers(
     ) {
       return false;
     }
-    if (filters.membership === "members" && member.status !== "approved") {
-      return false;
-    }
-    if (filters.membership === "none" && member.status !== "none") {
+    if (
+      filters.membership !== ALL &&
+      member.membershipType !== filters.membership
+    ) {
       return false;
     }
     if (!normalized) {

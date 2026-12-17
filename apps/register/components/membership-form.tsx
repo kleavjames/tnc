@@ -16,6 +16,7 @@ import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
 import { cn } from "@repo/ui/lib/utils";
 import { ChoiceGroup } from "@repo/ui/choice-group";
+import { JoinDgroupField } from "@/components/join-dgroup-field";
 import type { ChurchBranch } from "@/lib/church-branches";
 import { registerMember } from "@/lib/register-member";
 
@@ -71,6 +72,7 @@ type FormValues = {
   gender: Gender | null;
   civilStatus: CivilStatus | null;
   branch: string | null;
+  dgroupMeetingId: string | null;
   isDgroupLeader: boolean;
   meetings: Meeting[];
 };
@@ -99,6 +101,7 @@ function emptyForm(): FormValues {
     gender: null,
     civilStatus: null,
     branch: null,
+    dgroupMeetingId: null,
     isDgroupLeader: false,
     meetings: [],
   };
@@ -288,6 +291,7 @@ export function MembershipForm({
       gender: values.gender,
       civilStatus: values.civilStatus,
       branchId: values.branch,
+      dgroupMeetingId: values.dgroupMeetingId ?? undefined,
       isDgroupLeader: isDgroupJoin ? false : values.isDgroupLeader,
       membershipType,
       dgroupMeetings:
@@ -343,7 +347,7 @@ export function MembershipForm({
               </h1>
               <p className="max-w-xs leading-7 text-muted-foreground">
                 {isDgroupJoin
-                  ? "Your request is in. An admin will help place you in a dgroup."
+                  ? "Your request is in. An admin will review your registration."
                   : "Your registration is in. An admin will review it and approve your membership."}
               </p>
             </div>
@@ -557,6 +561,11 @@ export function MembershipForm({
                 <FieldError>{errors.branch}</FieldError>
               </Field>
 
+              <JoinDgroupField
+                meetingId={values.dgroupMeetingId}
+                onChange={(dgroupMeetingId) => patch({ dgroupMeetingId })}
+              />
+
               {!isDgroupJoin ? (
                 <Field>
                   <FieldLabel>Are you a dgroup leader?</FieldLabel>
@@ -731,7 +740,7 @@ export function MembershipForm({
               </Button>
               <FieldDescription>
                 {isDgroupJoin
-                  ? "An admin will help place you in a dgroup."
+                  ? "An admin will review your registration."
                   : "An admin will approve your membership application."}
               </FieldDescription>
             </div>

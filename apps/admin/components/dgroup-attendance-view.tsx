@@ -1,0 +1,768 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { SearchIcon } from "lucide-react";
+import { toast } from "sonner";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import { Input } from "@repo/ui/components/input";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@repo/ui/components/pagination";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@repo/ui/components/table";
+import { ChoiceGroup } from "@repo/ui/choice-group";
+import { cn } from "@repo/ui/lib/utils";
+import type {
+  DgroupAttendee,
+  DgroupPerson,
+  DgroupRoster,
+} from "@/lib/dgroup-types";
+import {
+  defaultYear,
+  monthsForYear,
+  yearsThrough,
+  type DgroupMonth,
+  type DgroupWeek,
+} from "@/lib/dgroup-weeks";
+import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
+import { labelize, memberName } from "@/lib/member-display";
+
+const MEMBER_COLUMN = "14rem";
+const PROGRESS_COLUMN = "8rem";
+const PAGE_SIZE = 10;
+const LEADER_CELL =
+  "bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] group-hover:bg-[color-mix(in_oklab,var(--primary)_18%,var(--card))]";
+
+type RowPerson = DgroupPerson & { leader: boolean };
+
+type WeekColumn = {
+  week: DgroupWeek;
+  monthIndex: number;
+  lastInMonth: boolean;
+};
+
+export function DgroupAttendanceView({
+  rosters,
+  currentYear,
+}: {
+  rosters: DgroupRoster[];
+  currentYear: number;
+}) {
+  const router = useRouter();
+  const years = yearsThrough(currentYear);
+  const topRef = React.useRef<HTMLDivElement>(null);
+  const [year, setYear] = React.useState(defaultYear(currentYear));
+  const [query, setQuery] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
+  const [savingKey, setSavingKey] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const months = monthsForYear(year);
+  const columns = weekColumns(months);
+  const visible = rosters.filter((roster) => matchesRoster(roster, query));
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const pageRosters = visible.slice(pageStart, pageStart + PAGE_SIZE);
+
+  React.useEffect(() => {
+    setOverrides({});
+  }, [rosters]);
+
+  function showPage(nextPage: number) {
+    setPage(Math.min(Math.max(nextPage, 1), pageCount));
+    topRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  async function setAttended(
+    meetingId: string,
+    memberId: string,
+    week: DgroupWeek,
+    attended: boolean,
+  ) {
+    const key = checkKey(meetingId, memberId, week.id);
+    setSavingKey(key);
+    setError(null);
+    setOverrides((current) => ({ ...current, [key]: attended }));
+    try {
+      const response = await fetch(attendancePath(meetingId), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          memberId,
+          date: week.startDate,
+          attended,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not update attendance."),
+        );
+      }
+      toast.success("Attendance updated.");
+      router.refresh();
+    } catch (err) {
+      setOverrides((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      setError(
+        err instanceof Error ? err.message : "Could not update attendance.",
+      );
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
+      <div ref={topRef} className="flex flex-col gap-1">
+        <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
+          DGroups
+        </p>
+        <h1 className="text-3xl font-bold tracking-tight">DGroups</h1>
+        <p className="text-sm text-muted-foreground">
+          Weekly attendance for each dgroup leader and the members who belong to
+          them.
+        </p>
+      </div>
+
+      {rosters.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="relative w-full max-w-sm">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Search people or dgroups..."
+              aria-label="Search people or dgroups"
+              className="bg-card pl-8"
+            />
+          </div>
+          {years.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                Year
+              </p>
+              <ChoiceGroup
+                id="dgroup-year"
+                label="Year"
+                value={String(year)}
+                options={years.map((item) => ({
+                  value: String(item),
+                  label: String(item),
+                }))}
+                onChange={(value) => {
+                  const next = Number(value);
+                  if (years.includes(next)) {
+                    setYear(next);
+                  }
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {rosters.length === 0 ? (
+        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+          No dgroups yet.
+        </p>
+      ) : visible.length === 0 ? (
+        <p className="rounded-md border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+          No dgroups match this search.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-8">
+          {pageRosters.map((roster) => (
+            <DgroupTable
+              key={roster.id}
+              roster={roster}
+              year={year}
+              months={months}
+              columns={columns}
+              overrides={overrides}
+              savingKey={savingKey}
+              onCheckedChange={(personId, week, attended) =>
+                void setAttended(roster.id, personId, week, attended)
+              }
+            />
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              Showing {pageStart + 1}–{pageStart + pageRosters.length} of{" "}
+              {visible.length}
+            </p>
+            <Pagination className="mx-0 w-auto justify-end">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    aria-disabled={currentPage === 1}
+                    className={
+                      currentPage === 1
+                        ? "pointer-events-none opacity-50"
+                        : undefined
+                    }
+                    onClick={(event) => {
+                      event.preventDefault();
+                      showPage(currentPage - 1);
+                    }}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    aria-disabled={currentPage === pageCount}
+                    className={
+                      currentPage === pageCount
+                        ? "pointer-events-none opacity-50"
+                        : undefined
+                    }
+                    onClick={(event) => {
+                      event.preventDefault();
+                      showPage(currentPage + 1);
+                    }}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DgroupTable({
+  roster,
+  year,
+  months,
+  columns,
+  overrides,
+  savingKey,
+  onCheckedChange,
+}: {
+  roster: DgroupRoster;
+  year: number;
+  months: DgroupMonth[];
+  columns: WeekColumn[];
+  overrides: Record<string, boolean>;
+  savingKey: string | null;
+  onCheckedChange: (
+    personId: string,
+    week: DgroupWeek,
+    attended: boolean,
+  ) => void;
+}) {
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [results, setResults] = React.useState<DgroupAttendee[]>([]);
+  const [searching, setSearching] = React.useState(false);
+  const [addingId, setAddingId] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const requestId = React.useRef(0);
+  const people = rosterRows(roster);
+  const nameWidth = `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`;
+  const text = query.trim();
+  const showAddEmpty =
+    text.length > 0 && !searching && results.length === 0 && !error;
+
+  React.useEffect(() => {
+    const id = requestId.current + 1;
+    requestId.current = id;
+    if (!text) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void fetch(
+        `/api/dgroup/available-members?search=${encodeURIComponent(text)}&meetingId=${encodeURIComponent(roster.id)}`,
+      )
+        .then(async (response) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          if (!response.ok) {
+            throw new Error(
+              await readError(response, "Could not search members."),
+            );
+          }
+          const body: unknown = await response.json();
+          setResults(parseResults(body));
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (requestId.current !== id) {
+            return;
+          }
+          setResults([]);
+          setError(
+            err instanceof Error ? err.message : "Could not search members.",
+          );
+        })
+        .finally(() => {
+          if (requestId.current === id) {
+            setSearching(false);
+          }
+        });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [roster.id, text]);
+
+  async function add(member: DgroupAttendee) {
+    setAddingId(member.id);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(roster.id)}/members`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ memberId: member.id }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not add this member."),
+        );
+      }
+      setQuery("");
+      setResults([]);
+      toast.success(`${memberName(member)} added to this meeting.`);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not add this member.",
+      );
+    } finally {
+      setAddingId(null);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold tracking-tight">{roster.name}</h2>
+        <p className="text-sm text-muted-foreground">{scheduleLabel(roster)}</p>
+      </div>
+      <div className="overflow-hidden rounded-md border bg-card">
+        <Table className="border-separate border-spacing-0">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(
+                  `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
+                )}
+                className="sticky left-0 z-30 border-r border-b border-foreground bg-foreground text-background"
+              >
+                <span className="text-xs font-bold tracking-[0.16em] uppercase">
+                  {year}
+                </span>
+              </TableHead>
+              {months.map((month) => (
+                <TableHead
+                  key={month.id}
+                  colSpan={month.weeks.length}
+                  className="border-r border-b border-foreground/80 bg-foreground text-center text-background"
+                >
+                  <span className="text-xs font-bold tracking-[0.14em] uppercase">
+                    {month.name}
+                  </span>
+                </TableHead>
+              ))}
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={2}
+                style={lockedColumn(nameWidth)}
+                className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
+              >
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    disabled={addingId !== null}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Search names..."
+                    aria-label="Search members"
+                    className="bg-card pl-8"
+                  />
+                  {results.length > 0 || showAddEmpty || error ? (
+                    <div className="absolute top-full right-0 left-0 z-40 mt-1 rounded-md border bg-card px-3 py-2 shadow-sm">
+                      {error ? (
+                        <p className="text-sm text-destructive" role="alert">
+                          {error}
+                        </p>
+                      ) : null}
+                      {searching ? (
+                        <p className="text-sm text-muted-foreground">
+                          Searching...
+                        </p>
+                      ) : null}
+                      {showAddEmpty ? (
+                        <p className="text-sm text-muted-foreground">
+                          No available members match this search.
+                        </p>
+                      ) : null}
+                      {results.length > 0 ? (
+                        <ul className="flex flex-col gap-1">
+                          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                            Add to meeting
+                          </p>
+                          {results.map((member) => (
+                            <li key={member.id}>
+                              <button
+                                type="button"
+                                className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
+                                disabled={addingId !== null}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => void add(member)}
+                              >
+                                <span className="font-medium">
+                                  {memberName(member)}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {member.membershipId ?? "No ID yet"}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </TableHead>
+              {columns.length > 0 ? (
+                <TableHead
+                  colSpan={columns.length}
+                  className="border-b bg-primary/15"
+                />
+              ) : null}
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                style={lockedColumn(MEMBER_COLUMN)}
+                className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+              >
+                Member
+              </TableHead>
+              <TableHead
+                style={{
+                  ...lockedColumn(PROGRESS_COLUMN),
+                  left: MEMBER_COLUMN,
+                }}
+                className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+              >
+                Progress
+              </TableHead>
+              {columns.map((column) => (
+                <TableHead
+                  key={column.week.id}
+                  className={cn(
+                    "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                    monthTone(column.monthIndex),
+                    column.lastInMonth && "border-r",
+                  )}
+                >
+                  Week {column.week.number}
+                  <span className="block">
+                    {column.week.startDay}–{column.week.endDay}
+                  </span>
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {people.map((person) => {
+              const checked = countChecked(
+                roster.id,
+                person,
+                columns,
+                overrides,
+              );
+              const total = columns.length;
+              const percent =
+                total === 0 ? 0 : Math.round((checked / total) * 100);
+              return (
+                <TableRow
+                  key={person.id}
+                  className="group hover:bg-transparent"
+                >
+                  <TableCell
+                    style={lockedColumn(MEMBER_COLUMN)}
+                    className={cn(
+                      "sticky left-0 z-10 whitespace-normal",
+                      person.leader
+                        ? LEADER_CELL
+                        : "bg-card group-hover:bg-muted/50",
+                    )}
+                  >
+                    <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                      <Avatar>
+                        <AvatarFallback className={memberAvatarTone(person.id)}>
+                          {memberInitials(person)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/members/${person.id}`}
+                          title={memberName(person)}
+                          className="block truncate font-semibold hover:underline"
+                        >
+                          {memberName(person)}
+                        </Link>
+                        {person.leader ? (
+                          <p className="truncate text-xs text-muted-foreground">
+                            Leader
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell
+                    style={{
+                      ...lockedColumn(PROGRESS_COLUMN),
+                      left: MEMBER_COLUMN,
+                    }}
+                    className={cn(
+                      "sticky z-10 border-r shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]",
+                      person.leader
+                        ? LEADER_CELL
+                        : "bg-card group-hover:bg-muted/50",
+                    )}
+                  >
+                    <div className="flex w-full flex-col gap-1">
+                      <span className="text-sm font-medium">
+                        {checked}/{total}
+                      </span>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <span
+                          className="block h-full rounded-full bg-primary"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </span>
+                    </div>
+                  </TableCell>
+                  {columns.map((column) => {
+                    const key = checkKey(roster.id, person.id, column.week.id);
+                    const monthName =
+                      months[column.monthIndex]?.name ?? "month";
+                    return (
+                      <TableCell
+                        key={column.week.id}
+                        className={cn(
+                          "text-center",
+                          person.leader
+                            ? LEADER_CELL
+                            : monthTone(column.monthIndex),
+                          column.lastInMonth && "border-r",
+                        )}
+                      >
+                        <div className="flex justify-center">
+                          <Checkbox
+                            checked={isChecked(
+                              roster.id,
+                              person,
+                              column.week,
+                              overrides,
+                            )}
+                            disabled={savingKey === key}
+                            aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
+                            onCheckedChange={(value) =>
+                              onCheckedChange(
+                                person.id,
+                                column.week,
+                                value === true,
+                              )
+                            }
+                          />
+                        </div>
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function matchesRoster(roster: DgroupRoster, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+  if (roster.name.toLowerCase().includes(normalized)) {
+    return true;
+  }
+  const people = [roster.leader, ...roster.members];
+  return people.some((person) =>
+    memberName(person).toLowerCase().includes(normalized),
+  );
+}
+
+function rosterRows(roster: DgroupRoster): RowPerson[] {
+  const members = roster.members.filter(
+    (member) => member.id !== roster.leader.id,
+  );
+  return [
+    { ...roster.leader, leader: true },
+    ...members.map((member) => ({ ...member, leader: false })),
+  ];
+}
+
+function weekColumns(months: DgroupMonth[]): WeekColumn[] {
+  return months.flatMap((month, monthIndex) =>
+    month.weeks.map((week, weekIndex) => ({
+      week,
+      monthIndex,
+      lastInMonth: weekIndex === month.weeks.length - 1,
+    })),
+  );
+}
+
+function countChecked(
+  meetingId: string,
+  person: DgroupPerson,
+  columns: WeekColumn[],
+  overrides: Record<string, boolean>,
+): number {
+  return columns.reduce(
+    (count, column) =>
+      count + (isChecked(meetingId, person, column.week, overrides) ? 1 : 0),
+    0,
+  );
+}
+
+function isChecked(
+  meetingId: string,
+  person: DgroupPerson,
+  week: DgroupWeek,
+  overrides: Record<string, boolean>,
+): boolean {
+  const key = checkKey(meetingId, person.id, week.id);
+  if (key in overrides) {
+    return overrides[key] === true;
+  }
+  return person.attendedDates.some(
+    (date) => date >= week.startDate && date <= week.endDate,
+  );
+}
+
+function attendancePath(meetingId: string): string {
+  return `/api/dgroup/meetings/${encodeURIComponent(meetingId)}/attendance`;
+}
+
+function parseResults(value: unknown): DgroupAttendee[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") {
+      return [];
+    }
+    const record = item as Record<string, unknown>;
+    if (
+      typeof record.id !== "string" ||
+      typeof record.firstName !== "string" ||
+      typeof record.lastName !== "string"
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: record.id,
+        firstName: record.firstName,
+        lastName: record.lastName,
+        membershipId:
+          typeof record.membershipId === "string" ? record.membershipId : null,
+      },
+    ];
+  });
+}
+
+async function readError(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === "string") {
+      return body.message;
+    }
+    if (Array.isArray(body.message)) {
+      return body.message.join(", ");
+    }
+  } catch {
+    // status line only
+  }
+  return fallback;
+}
+
+function checkKey(meetingId: string, personId: string, weekId: string): string {
+  return `${meetingId}:${personId}:${weekId}`;
+}
+
+function scheduleLabel(roster: DgroupRoster): string {
+  return [
+    roster.days.map(labelize).join(", "),
+    formatTime(roster.time),
+    memberName(roster.leader),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function formatTime(value: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match) {
+    return value;
+  }
+  const hour = Number(match[1]);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${match[2]} ${suffix}`;
+}
+
+function monthTone(index: number): string {
+  return index % 2 === 0 ? "bg-white" : "bg-muted/10";
+}
+
+function lockedColumn(width: string): React.CSSProperties {
+  return { width, minWidth: width, maxWidth: width };
+}
