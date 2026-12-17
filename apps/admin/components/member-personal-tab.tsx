@@ -164,7 +164,9 @@ export function MemberPersonalTab({
         return;
       }
       toast.success("Member deleted.");
-      router.push(member.status === "pending" ? "/members/pending" : "/members");
+      router.push(
+        member.status === "pending" ? "/members/pending" : "/members",
+      );
       router.refresh();
     } catch {
       setDeleteError("Could not delete this member. Please try again.");
@@ -436,7 +438,7 @@ export function MemberPersonalTab({
                 }
               />
             </EditRow>
-            <ReadOnlyRow label="Roles" value={member.roles.join(", ")} />
+            {/* <ReadOnlyRow label="Roles" value={member.roles.join(", ")} /> */}
             <ReadOnlyRow
               label="Registered"
               value={formatMemberDate(member.createdAt)}
@@ -482,7 +484,7 @@ export function MemberPersonalTab({
               value={member.trueLife ? "Yes" : "No"}
             />
             <ViewField label="Baptism" value={member.baptism ? "Yes" : "No"} />
-            <ViewField label="Roles" value={member.roles.join(", ")} />
+            {/* <ViewField label="Roles" value={member.roles.join(", ")} /> */}
             <ViewField
               label="Registered"
               value={formatMemberDate(member.createdAt)}
