@@ -307,6 +307,7 @@ function attendee(value: unknown): DgroupAttendee | null {
     lastName: record.lastName,
     membershipId:
       typeof record.membershipId === "string" ? record.membershipId : null,
+    isDgroupLeader: record.isDgroupLeader === true,
   };
 }
 

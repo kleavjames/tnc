@@ -75,6 +75,15 @@ export class DgroupController {
     return this.dgroup.requestPending(meetingId, body);
   }
 
+  @Patch('meetings/:meetingId/members/:memberId')
+  moveMember(
+    @Param('meetingId') meetingId: string,
+    @Param('memberId') memberId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.moveMember(meetingId, memberId, body);
+  }
+
   @Delete('meetings/:meetingId/members/:memberId')
   unassign(
     @Param('meetingId') meetingId: string,

@@ -4,6 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRightLeftIcon,
+  CrownIcon,
+  MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
@@ -13,6 +16,13 @@ import {
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
 import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
 import {
@@ -30,6 +40,10 @@ import {
   TooltipTrigger,
 } from "@repo/ui/components/tooltip";
 import { Modal } from "@repo/ui/modal";
+import {
+  AssignDgroupDialog,
+  moveMemberToMeeting,
+} from "@/components/assign-dgroup-dialog";
 import type {
   AttendedDgroupMeeting,
   DgroupAttendee,
@@ -447,6 +461,10 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const [searching, setSearching] = React.useState(false);
   const [addingId, setAddingId] = React.useState<string | null>(null);
   const [removing, setRemoving] = React.useState<DgroupAttendee | null>(null);
+  const [moving, setMoving] = React.useState<DgroupAttendee | null>(null);
+  const [promoting, setPromoting] = React.useState<DgroupAttendee | null>(null);
+  const [pendingPromote, setPendingPromote] = React.useState(false);
+  const [promoteError, setPromoteError] = React.useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = React.useState(false);
   const [removeError, setRemoveError] = React.useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -455,7 +473,8 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const requestId = React.useRef(0);
-  const busy = addingId !== null || pendingRemove || pendingDelete;
+  const busy =
+    addingId !== null || pendingRemove || pendingDelete || pendingPromote;
   const hasMembers = meeting.members.length > 0;
 
   const schedule = [
@@ -556,6 +575,52 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
     if (!open) {
       setRemoving(null);
       setRemoveError(null);
+    }
+  }
+
+  function onPromoteOpenChange(open: boolean) {
+    if (pendingPromote) {
+      return;
+    }
+    if (!open) {
+      setPromoting(null);
+      setPromoteError(null);
+    }
+  }
+
+  async function promote() {
+    if (!promoting) {
+      return;
+    }
+    const name = memberName(promoting);
+    setPendingPromote(true);
+    setPromoteError(null);
+    try {
+      const response = await fetch("/api/dgroup/meetings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          leaderId: promoting.id,
+          name: `${name} Meeting`,
+          description: "",
+          days: ["saturday"],
+          time: "18:00",
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not promote this member."),
+        );
+      }
+      toast.success(`${name} is now a dgroup leader.`);
+      setPromoting(null);
+      router.refresh();
+    } catch (err) {
+      setPromoteError(
+        err instanceof Error ? err.message : "Could not promote this member.",
+      );
+    } finally {
+      setPendingPromote(false);
     }
   }
 
@@ -819,19 +884,48 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                     style={lockedColumn(ACTIONS_COLUMN)}
                     className="bg-card group-hover:bg-muted/50"
                   >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={busy}
-                      aria-label={`Remove ${memberName(member)} from this meeting`}
-                      onClick={() => {
-                        setRemoveError(null);
-                        setRemoving(member);
-                      }}
-                    >
-                      <UserMinusIcon />
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={busy}
+                          />
+                        }
+                      >
+                        <MoreHorizontalIcon />
+                        <span className="sr-only">
+                          Open actions for {memberName(member)}
+                        </span>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-40">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem onClick={() => setMoving(member)}>
+                            Change dgroup
+                          </DropdownMenuItem>
+                          {member.isDgroupLeader ? null : (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setPromoteError(null);
+                                setPromoting(member);
+                              }}
+                            >
+                              Promote to dgroup leader
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => {
+                              setRemoveError(null);
+                              setRemoving(member);
+                            }}
+                          >
+                            Remove
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))
@@ -871,6 +965,66 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
           meeting again.
         </p>
         {removeError ? <p className="text-destructive">{removeError}</p> : null}
+      </Modal>
+
+      <AssignDgroupDialog
+        member={
+          moving ?? { id: "member", firstName: "", lastName: "" }
+        }
+        open={moving !== null}
+        excludeMeetingId={meeting.id}
+        title="Change dgroup"
+        description={
+          moving
+            ? `Move ${memberName(moving)} to another dgroup meeting.`
+            : "Move this member to another dgroup meeting."
+        }
+        confirmLabel="Move"
+        pendingLabel="Moving..."
+        icon={<ArrowRightLeftIcon />}
+        successMessage={(target) =>
+          `${moving ? memberName(moving) : "Member"} moved to ${target.name}.`
+        }
+        onOpenChange={(open) => {
+          if (!open) {
+            setMoving(null);
+          }
+        }}
+        onAssign={(target) => {
+          if (!moving) {
+            return Promise.resolve();
+          }
+          return moveMemberToMeeting(meeting.id, moving.id, target.id);
+        }}
+      />
+
+      <Modal
+        open={promoting !== null}
+        onOpenChange={onPromoteOpenChange}
+        icon={<CrownIcon />}
+        title="Promote to dgroup leader"
+        description="They stay in this meeting and also lead a new one."
+        confirmLabel={pendingPromote ? "Promoting..." : "Promote"}
+        confirmVariant="default"
+        pending={pendingPromote}
+        onConfirm={() => void promote()}
+      >
+        <p>
+          <span className="font-semibold text-foreground">
+            “{promoting ? memberName(promoting) : "This member"}”
+          </span>{" "}
+          will also be a dgroup leader. A meeting will be created for them:
+        </p>
+        <ul className="list-disc pl-5">
+          <li>
+            Name: {promoting ? memberName(promoting) : "This member"} Meeting
+          </li>
+          <li>Time: 6:00 PM</li>
+          <li>Day: Saturday</li>
+        </ul>
+        {promoteError ? (
+          <p className="text-destructive">{promoteError}</p>
+        ) : null}
       </Modal>
 
       <Modal
@@ -1496,6 +1650,7 @@ function parseResults(value: unknown): DgroupAttendee[] {
         lastName: record.lastName,
         membershipId:
           typeof record.membershipId === "string" ? record.membershipId : null,
+        isDgroupLeader: record.isDgroupLeader === true,
       },
     ];
   });

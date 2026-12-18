@@ -507,6 +507,7 @@ describe('DgroupService', () => {
             firstName: true,
             lastName: true,
             membershipId: true,
+            isDgroupLeader: true,
           },
         },
         invitations: {
@@ -1022,6 +1023,66 @@ describe('DgroupService', () => {
     await expect(dgroup.reject('missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('moves an approved member to another meeting', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'meet2', leaderId: 'leader' }),
+      },
+      member: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    };
+
+    await expect(
+      service(prisma).moveMember('meet1', 'm2', { meetingId: ' meet2 ' }),
+    ).resolves.toEqual({ moved: true });
+    expect(prisma.dgroupMeeting.findUnique).toHaveBeenCalledWith({
+      where: { id: 'meet2' },
+      select: { id: true, leaderId: true },
+    });
+    expect(prisma.member.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'm2',
+        dgroupMeetingId: 'meet1',
+        status: 'approved',
+      },
+      data: { dgroupMeetingId: 'meet2' },
+    });
+  });
+
+  it('rejects a move when the member is not in the source meeting', async () => {
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'meet2', leaderId: 'leader' }),
+      },
+      member: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    };
+
+    await expect(
+      service(prisma).moveMember('meet1', 'm2', { meetingId: 'meet2' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.member.updateMany).toHaveBeenCalled();
+  });
+
+  it('rejects a move to the same meeting or to a meeting the member leads', async () => {
+    const updateMany = vi.fn();
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'meet2',
+      leaderId: 'm2',
+    });
+    const prisma = {
+      dgroupMeeting: { findUnique },
+      member: { updateMany },
+    };
+
+    await expect(
+      service(prisma).moveMember('meet1', 'm2', { meetingId: 'meet1' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service(prisma).moveMember('meet1', 'm2', { meetingId: 'meet2' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('unassigns a member from a meeting', async () => {

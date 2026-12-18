@@ -10,6 +10,7 @@ import {
   parseAttendance,
   parseLeaderId,
   parseMeetingCreate,
+  parseMeetingId,
   parseMeetingUpdate,
   parseMemberId,
   parseSearch,
@@ -286,7 +287,7 @@ export class DgroupService {
         time: true,
         members: {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-          select: attendeeSelect,
+          select: { ...attendeeSelect, isDgroupLeader: true },
         },
         invitations: {
           where: { status: 'pending' },
@@ -376,6 +377,32 @@ export class DgroupService {
       lastName: member.lastName,
       membershipId: member.membershipId,
     };
+  }
+
+  /** Moves an approved member from this meeting to another. Attendance history stays. */
+  async moveMember(meetingId: string, memberId: string, body: unknown) {
+    const targetId = parseMeetingId(body);
+    if (targetId === meetingId) {
+      throw new BadRequestException('Choose a different dgroup meeting.');
+    }
+    const target = await this.requireMeeting(targetId);
+    if (target.leaderId === memberId) {
+      throw new ConflictException(
+        'The leader is already part of this meeting.',
+      );
+    }
+    const updated = await this.prisma.member.updateMany({
+      where: {
+        id: memberId,
+        dgroupMeetingId: meetingId,
+        status: 'approved',
+      },
+      data: { dgroupMeetingId: target.id },
+    });
+    if (updated.count !== 1) {
+      throw new NotFoundException('This member is not in this meeting.');
+    }
+    return { moved: true };
   }
 
   /** Admin remove. Clears the meeting assignment and does not delete the member. */

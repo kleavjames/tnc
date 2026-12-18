@@ -762,6 +762,7 @@ function parseResults(value: unknown): DgroupAttendee[] {
         lastName: record.lastName,
         membershipId:
           typeof record.membershipId === "string" ? record.membershipId : null,
+        isDgroupLeader: record.isDgroupLeader === true,
       },
     ];
   });

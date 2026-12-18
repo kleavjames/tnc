@@ -39,14 +39,22 @@ function isCalendarDate(value: string): boolean {
 }
 
 export function parseMemberId(body: unknown): string {
+  return requiredId(body, 'memberId');
+}
+
+export function parseMeetingId(body: unknown): string {
+  return requiredId(body, 'meetingId');
+}
+
+function requiredId(body: unknown, field: 'memberId' | 'meetingId'): string {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw new BadRequestException('memberId is required');
+    throw new BadRequestException(`${field} is required`);
   }
-  const memberId = (body as { memberId?: unknown }).memberId;
-  if (typeof memberId !== 'string' || !memberId.trim()) {
-    throw new BadRequestException('memberId is required');
+  const value = (body as Record<string, unknown>)[field];
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new BadRequestException(`${field} is required`);
   }
-  return memberId.trim();
+  return value.trim();
 }
 
 export function parseSearch(search: unknown): string {
