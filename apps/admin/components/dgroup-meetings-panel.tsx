@@ -67,8 +67,6 @@ const MEMBER_COLUMN = "14rem";
 const ID_COLUMN = "11rem";
 const ROLE_COLUMN = "7rem";
 const ACTIONS_COLUMN = "5.75rem";
-const TABLE_WIDTH = `calc(${MEMBER_COLUMN} + ${ID_COLUMN} + ${ACTIONS_COLUMN})`;
-const ATTENDED_WIDTH = `calc(${MEMBER_COLUMN} + ${ROLE_COLUMN})`;
 
 export function DgroupMeetingsPanel({
   leaderId,
@@ -332,12 +330,15 @@ function AttendedMeetingTable({
   return (
     <section className="flex flex-col gap-3">
       <div className="relative overflow-hidden rounded-md border bg-card">
-        <Table className="border-separate border-spacing-0">
+        <Table className="w-full table-fixed border-separate border-spacing-0">
+          <colgroup>
+            <col style={lockedColumn(MEMBER_COLUMN)} />
+            <col />
+          </colgroup>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead
                 colSpan={2}
-                style={lockedColumn(ATTENDED_WIDTH)}
                 className="border-r border-b border-foreground bg-primary p-4 text-background"
               >
                 <div className="flex flex-row items-center justify-between gap-3">
@@ -383,7 +384,7 @@ function AttendedMeetingTable({
                 Member
               </TableHead>
               <TableHead
-                style={lockedColumn(ROLE_COLUMN)}
+                style={flexibleColumn(ROLE_COLUMN)}
                 className="border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
               >
                 Role
@@ -420,7 +421,7 @@ function AttendedMeetingTable({
                   </div>
                 </TableCell>
                 <TableCell
-                  style={lockedColumn(ROLE_COLUMN)}
+                  style={flexibleColumn(ROLE_COLUMN)}
                   className="border-r bg-card group-hover:bg-muted/50"
                 >
                   {row.role}
@@ -736,12 +737,16 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
           </div>
         ) : null}
 
-        <Table className="border-separate border-spacing-0">
+        <Table className="w-full table-fixed border-separate border-spacing-0">
+          <colgroup>
+            <col style={lockedColumn(MEMBER_COLUMN)} />
+            <col style={lockedColumn(ID_COLUMN)} />
+            <col />
+          </colgroup>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead
                 colSpan={3}
-                style={lockedColumn(TABLE_WIDTH)}
                 className="border-r border-b border-foreground bg-foreground text-background p-4"
               >
                 <div className="flex flex-row items-center justify-between gap-3">
@@ -788,7 +793,6 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
             <TableRow className="hover:bg-transparent">
               <TableHead
                 colSpan={3}
-                style={lockedColumn(TABLE_WIDTH)}
                 className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
               >
                 <div className="relative">
@@ -824,8 +828,8 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                 Membership ID
               </TableHead>
               <TableHead
-                style={lockedColumn(ACTIONS_COLUMN)}
-                className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+                style={flexibleColumn(ACTIONS_COLUMN)}
+                className="border-b bg-card text-right text-xs font-bold tracking-wide text-muted-foreground uppercase"
               >
                 Actions
               </TableHead>
@@ -836,8 +840,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
               <TableRow className="hover:bg-transparent">
                 <TableCell
                   colSpan={3}
-                  style={lockedColumn(TABLE_WIDTH)}
-                  className="sticky left-0 z-10 border-r bg-card py-8 text-center text-sm text-muted-foreground"
+                  className="border-r bg-card py-8 text-center text-sm text-muted-foreground"
                 >
                   {query.trim()
                     ? "No members in this meeting match this search."
@@ -881,17 +884,13 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                     {member.membershipId ?? "—"}
                   </TableCell>
                   <TableCell
-                    style={lockedColumn(ACTIONS_COLUMN)}
-                    className="bg-card group-hover:bg-muted/50"
+                    style={flexibleColumn(ACTIONS_COLUMN)}
+                    className="bg-card text-right group-hover:bg-muted/50"
                   >
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={busy}
-                          />
+                          <Button variant="ghost" size="icon" disabled={busy} />
                         }
                       >
                         <MoreHorizontalIcon />
@@ -968,9 +967,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
       </Modal>
 
       <AssignDgroupDialog
-        member={
-          moving ?? { id: "member", firstName: "", lastName: "" }
-        }
+        member={moving ?? { id: "member", firstName: "", lastName: "" }}
         open={moving !== null}
         excludeMeetingId={meeting.id}
         title="Change dgroup"
@@ -1547,6 +1544,10 @@ function EditMeetingDialog({
 
 function lockedColumn(width: string): React.CSSProperties {
   return { width, minWidth: width, maxWidth: width };
+}
+
+function flexibleColumn(minWidth: string): React.CSSProperties {
+  return { minWidth };
 }
 
 function matchesName(member: DgroupAttendee, query: string): boolean {

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
@@ -12,14 +13,34 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/components/table";
-import type { GlcProgress } from "@/lib/glc-progress";
+import { cn } from "@repo/ui/lib/utils";
+import { memberName } from "@/lib/member-display";
+import type { GlcLevelProgress, GlcProgress } from "@/lib/glc-progress";
 import { toast } from "sonner";
+
+const MEMBER_COLUMN = "16rem";
+const PROGRESS_COLUMN = "8.5rem";
+
+type GlcMemberIdentity = {
+  firstName: string;
+  lastName: string;
+  branch: string;
+};
+
+type GlcMemberLeader = {
+  firstName: string;
+  lastName: string;
+};
 
 export function GlcMemberView({
   memberId,
+  member,
+  leader,
   progress,
 }: {
   memberId: string;
+  member: GlcMemberIdentity;
+  leader: GlcMemberLeader | null;
   progress: GlcProgress | null;
 }) {
   const router = useRouter();
@@ -97,85 +118,197 @@ export function GlcMemberView({
     );
   }
 
-  return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-bold tracking-tight">Attendance</h2>
-        <p className="text-sm text-muted-foreground">
-          {progress.attendedCount} of {progress.sessionCount} sessions attended
-        </p>
-        {error ? (
-          <p className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </div>
+  const levels = progress.levels.filter((level) =>
+    level.books.some((book) => book.sessions.length > 0),
+  );
 
-      {progress.levels.map((level) => (
-        <section key={level.id} className="flex flex-col gap-4 mb-8">
-          <h3 className="text-2xl font-bold tracking-tight text-primary">
-            {level.name} · {level.title}
-          </h3>
-          {level.books.map((book) => (
-            <div key={book.id} className="flex flex-col gap-2">
-              <h4 className="text-base font-bold">
-                Book {book.number} · {book.title}
-              </h4>
-              <div className="overflow-x-auto rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-primary hover:bg-primary">
-                      {book.sessions.map((session) => (
-                        <TableHead
-                          key={session.id}
-                          className="text-white min-w-36 whitespace-normal text-center font-bold"
-                        >
-                          Session {session.number}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                    <TableRow className="bg-primary/30 hover:bg-primary/30">
-                      {book.sessions.map((session) => (
-                        <TableHead
-                          key={session.id}
-                          className="min-w-36 whitespace-normal text-center font-semibold text-xs"
-                        >
-                          {session.title}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow>
-                      {book.sessions.map((session) => {
-                        const attended =
-                          overrides[session.id] ?? session.attended;
-                        const saving = savingId === session.id;
-                        return (
-                          <TableCell key={session.id} className="text-center">
-                            <div className="flex justify-center">
-                              <Checkbox
-                                checked={attended}
-                                disabled={saving}
-                                aria-label={`${session.title} attended`}
-                                onCheckedChange={(value) =>
-                                  void setAttended(session.id, value === true)
-                                }
-                              />
-                            </div>
-                          </TableCell>
-                        );
-                      })}
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-          ))}
-        </section>
+  return (
+    <div className="flex flex-col gap-6">
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {levels.map((level) => (
+        <LevelTable
+          key={level.id}
+          level={level}
+          member={member}
+          leader={leader}
+          overrides={overrides}
+          savingId={savingId}
+          onAttended={setAttended}
+        />
       ))}
     </div>
   );
+}
+
+function LevelTable({
+  level,
+  member,
+  leader,
+  overrides,
+  savingId,
+  onAttended,
+}: {
+  level: GlcLevelProgress;
+  member: GlcMemberIdentity;
+  leader: GlcMemberLeader | null;
+  overrides: Record<string, boolean>;
+  savingId: string | null;
+  onAttended: (sessionId: string, attended: boolean) => void;
+}) {
+  const books = level.books.filter((book) => book.sessions.length > 0);
+  const sessions = books.flatMap((book) => book.sessions);
+  const attendedCount = sessions.filter(
+    (session) => overrides[session.id] ?? session.attended,
+  ).length;
+  const total = sessions.length;
+  const percent = total === 0 ? 0 : Math.round((attendedCount / total) * 100);
+  const name = memberName(member);
+
+  return (
+    <section className="overflow-hidden rounded-md border bg-card">
+      <div className="flex items-center justify-between gap-4 bg-foreground px-4 py-3 text-background">
+        <span className="truncate text-xs font-bold tracking-[0.16em] uppercase">
+          {level.name}
+        </span>
+      </div>
+      <Table className="border-separate border-spacing-0">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              colSpan={2}
+              style={lockedColumn(
+                `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
+              )}
+              className="sticky left-0 z-20 border-r border-b bg-background"
+            />
+            {books.map((book, bookIndex) => (
+              <TableHead
+                key={book.id}
+                colSpan={book.sessions.length}
+                title={book.title}
+                className={cn(
+                  "border-b text-center font-bold whitespace-normal text-primary",
+                  bookIndex < books.length - 1 && "border-r",
+                )}
+              >
+                Book {book.number}
+              </TableHead>
+            ))}
+          </TableRow>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              style={lockedColumn(MEMBER_COLUMN)}
+              className="sticky left-0 z-20 h-auto border-b bg-card py-2 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase"
+            >
+              Member
+            </TableHead>
+            <TableHead
+              style={{ ...lockedColumn(PROGRESS_COLUMN), left: MEMBER_COLUMN }}
+              className="sticky z-20 h-auto border-r border-b bg-card py-2 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+            >
+              Progress
+            </TableHead>
+            {books.flatMap((book, bookIndex) =>
+              book.sessions.map((session, sessionIndex) => (
+                <TableHead
+                  key={session.id}
+                  title={session.title}
+                  className={cn(
+                    "h-auto min-w-16 border-b px-1 py-2 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                    sessionIndex === book.sessions.length - 1 &&
+                      bookIndex < books.length - 1 &&
+                      "border-r",
+                  )}
+                >
+                  Session
+                  <span className="block">{session.number}</span>
+                </TableHead>
+              )),
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow className="hover:bg-transparent">
+            <TableCell
+              style={lockedColumn(MEMBER_COLUMN)}
+              className="sticky left-0 z-10 bg-card py-3 whitespace-normal"
+            >
+              <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                <Avatar className="after:hidden">
+                  <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                    {initials(member)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold" title={name}>
+                    {name}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {member.branch}
+                  </p>
+                </div>
+              </div>
+            </TableCell>
+            <TableCell
+              style={{ ...lockedColumn(PROGRESS_COLUMN), left: MEMBER_COLUMN }}
+              className="sticky z-10 border-r bg-card py-3 shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+            >
+              <div className="flex w-full flex-col gap-1.5">
+                <span className="text-sm font-medium">
+                  {attendedCount}/{total}
+                </span>
+                <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <span
+                    className="block h-full rounded-full bg-primary"
+                    style={{ width: `${percent}%` }}
+                  />
+                </span>
+              </div>
+            </TableCell>
+            {books.flatMap((book, bookIndex) =>
+              book.sessions.map((session, sessionIndex) => {
+                const attended = overrides[session.id] ?? session.attended;
+                return (
+                  <TableCell
+                    key={session.id}
+                    className={cn(
+                      "text-center",
+                      sessionIndex === book.sessions.length - 1 &&
+                        bookIndex < books.length - 1 &&
+                        "border-r",
+                    )}
+                  >
+                    <div className="flex justify-center">
+                      <Checkbox
+                        checked={attended}
+                        disabled={savingId === session.id}
+                        aria-label={`${session.title} attended`}
+                        onCheckedChange={(value) =>
+                          onAttended(session.id, value === true)
+                        }
+                      />
+                    </div>
+                  </TableCell>
+                );
+              }),
+            )}
+          </TableRow>
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
+function lockedColumn(width: string): React.CSSProperties {
+  return { width, minWidth: width, maxWidth: width };
+}
+
+function initials(member: GlcMemberIdentity): string {
+  return `${member.firstName.charAt(0)}${member.lastName.charAt(0)}`.toUpperCase();
 }
 
 function progressPath(memberId: string): string {

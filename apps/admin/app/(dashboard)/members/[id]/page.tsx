@@ -93,7 +93,7 @@ export default async function MemberPage({
 
               <TabsContent
                 value="personal"
-                className="flex max-w-5xl flex-col gap-10"
+                className="flex min-w-0 flex-col gap-10"
               >
                 <MemberPersonalTab
                   member={member}
@@ -102,7 +102,7 @@ export default async function MemberPage({
                 />
               </TabsContent>
 
-              <TabsContent value="dgroup" className="max-w-5xl">
+              <TabsContent value="dgroup" className="min-w-0">
                 <DgroupMeetingsPanel
                   leaderId={member.id}
                   meetings={meetings}
@@ -110,8 +110,24 @@ export default async function MemberPage({
                 />
               </TabsContent>
 
-              <TabsContent value="glc" className="max-w-5xl">
-                <GlcMemberView memberId={member.id} progress={progress} />
+              <TabsContent value="glc" className="min-w-0">
+                <GlcMemberView
+                  memberId={member.id}
+                  member={{
+                    firstName: member.firstName,
+                    lastName: member.lastName,
+                    branch: member.branch.branch,
+                  }}
+                  leader={
+                    attended
+                      ? {
+                          firstName: attended.leader.firstName,
+                          lastName: attended.leader.lastName,
+                        }
+                      : null
+                  }
+                  progress={progress}
+                />
               </TabsContent>
             </Tabs>
           </div>
