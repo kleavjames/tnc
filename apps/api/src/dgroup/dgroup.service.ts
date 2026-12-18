@@ -10,11 +10,20 @@ import {
   parseAttendance,
   parseLeaderId,
   parseMeetingCreate,
+  parseMeetingUpdate,
   parseMemberId,
   parseSearch,
 } from './dgroup.input.js';
 
 const RESULT_LIMIT = 8;
+
+const meetingWriteSelect = {
+  id: true,
+  name: true,
+  description: true,
+  days: true,
+  time: true,
+} as const;
 
 const leaderMeetingSelect = {
   id: true,
@@ -118,14 +127,23 @@ export class DgroupService {
           time: data.time,
           leaderId: leader.id,
         },
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          days: true,
-          time: true,
-        },
+        select: meetingWriteSelect,
       });
+    });
+  }
+
+  async updateMeeting(meetingId: string, body: unknown) {
+    const data = parseMeetingUpdate(body);
+    await this.requireMeeting(meetingId);
+    return this.prisma.dgroupMeeting.update({
+      where: { id: meetingId },
+      data: {
+        name: data.name,
+        description: data.description,
+        days: data.days,
+        time: data.time,
+      },
+      select: meetingWriteSelect,
     });
   }
 

@@ -42,6 +42,11 @@ export class DgroupController {
     return this.dgroup.createMeeting(body);
   }
 
+  @Patch('meetings/:meetingId')
+  updateMeeting(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.updateMeeting(meetingId, body);
+  }
+
   @Delete('meetings/:meetingId')
   deleteMeeting(@Param('meetingId') meetingId: string) {
     return this.dgroup.deleteMeeting(meetingId);

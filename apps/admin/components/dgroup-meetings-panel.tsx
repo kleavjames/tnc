@@ -3,7 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PlusIcon, SearchIcon, Trash2Icon, UserMinusIcon } from "lucide-react";
+import {
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  Trash2Icon,
+  UserMinusIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
@@ -66,7 +72,7 @@ export function DgroupMeetingsPanel({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Button type="button" onClick={() => setCreating(true)}>
           <PlusIcon />
-          Create meeting
+          Create Dgroup Meeting
         </Button>
         {attended ? null : <JoinMeetingSearch memberId={leaderId} />}
       </div>
@@ -444,6 +450,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const [pendingRemove, setPendingRemove] = React.useState(false);
   const [removeError, setRemoveError] = React.useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [editing, setEditing] = React.useState(false);
   const [pendingDelete, setPendingDelete] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -683,6 +690,17 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                         setConfirmDelete(true);
                       }}
                     />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={busy}
+                      aria-label={`Edit ${meeting.name}`}
+                      className="text-background hover:bg-background/15 hover:text-background"
+                      onClick={() => setEditing(true)}
+                    >
+                      <PencilIcon />
+                    </Button>
                     <div className="min-w-0">
                       <span className="text-sm font-bold tracking-[0.16em] uppercase">
                         {meeting.name}
@@ -874,6 +892,12 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
         </p>
         {deleteError ? <p className="text-destructive">{deleteError}</p> : null}
       </Modal>
+
+      <EditMeetingDialog
+        meeting={meeting}
+        open={editing}
+        onOpenChange={setEditing}
+      />
     </section>
   );
 }
@@ -1053,6 +1077,134 @@ function DeleteMeetingButton({
   );
 }
 
+type MeetingDraft = {
+  name: string;
+  description: string;
+  days: string[];
+  time: string;
+};
+
+function blankMeetingDraft(): MeetingDraft {
+  return { name: "", description: "", days: [], time: "" };
+}
+
+function draftFromMeeting(meeting: LeaderDgroupMeeting): MeetingDraft {
+  return {
+    name: meeting.name,
+    description: meeting.description,
+    days: meeting.days,
+    time: meeting.time,
+  };
+}
+
+function meetingDraftError(values: MeetingDraft): string | null {
+  if (!values.name.trim()) {
+    return "Meeting name is required.";
+  }
+  if (values.days.length === 0) {
+    return "Choose at least one day.";
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.time.slice(0, 5))) {
+    return "Choose a meeting time.";
+  }
+  return null;
+}
+
+function MeetingFields({
+  idPrefix,
+  values,
+  disabled,
+  error,
+  onChange,
+}: {
+  idPrefix: string;
+  values: MeetingDraft;
+  disabled: boolean;
+  error: string | null;
+  onChange: (values: MeetingDraft) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4 text-foreground">
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-name`}>Meeting name</Label>
+        <Input
+          id={`${idPrefix}-name`}
+          value={values.name}
+          disabled={disabled}
+          onChange={(event) =>
+            onChange({ ...values, name: event.target.value })
+          }
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-description`}>Description</Label>
+        <Textarea
+          id={`${idPrefix}-description`}
+          value={values.description}
+          disabled={disabled}
+          onChange={(event) =>
+            onChange({ ...values, description: event.target.value })
+          }
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label id={`${idPrefix}-days`}>Days</Label>
+        <div
+          role="group"
+          aria-labelledby={`${idPrefix}-days`}
+          className="flex flex-wrap gap-2"
+        >
+          {WEEKDAYS.map((day) => {
+            const selected = values.days.includes(day.value);
+            return (
+              <Button
+                key={day.value}
+                type="button"
+                size="sm"
+                variant={selected ? "default" : "outline"}
+                aria-pressed={selected}
+                disabled={disabled}
+                className="rounded-full px-3"
+                onClick={() =>
+                  onChange({
+                    ...values,
+                    days: selected
+                      ? values.days.filter((item) => item !== day.value)
+                      : [...values.days, day.value],
+                  })
+                }
+              >
+                {day.label}
+              </Button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-time`}>Time</Label>
+        <Input
+          id={`${idPrefix}-time`}
+          type="time"
+          value={values.time}
+          disabled={disabled}
+          onChange={(event) =>
+            onChange({ ...values, time: event.target.value })
+          }
+        />
+      </div>
+
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function CreateMeetingDialog({
   leaderId,
   open,
@@ -1063,18 +1215,12 @@ function CreateMeetingDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [name, setName] = React.useState("");
-  const [description, setDescription] = React.useState("");
-  const [days, setDays] = React.useState<string[]>([]);
-  const [time, setTime] = React.useState("");
+  const [values, setValues] = React.useState<MeetingDraft>(blankMeetingDraft);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   function reset() {
-    setName("");
-    setDescription("");
-    setDays([]);
-    setTime("");
+    setValues(blankMeetingDraft());
     setError(null);
   }
 
@@ -1089,17 +1235,9 @@ function CreateMeetingDialog({
   }
 
   async function submit() {
-    if (!name.trim()) {
-      setError("Meeting name is required.");
-      return;
-    }
-    if (days.length === 0) {
-      setError("Choose at least one day.");
-      return;
-    }
-    const clock = time.slice(0, 5);
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) {
-      setError("Choose a meeting time.");
+    const message = meetingDraftError(values);
+    if (message) {
+      setError(message);
       return;
     }
 
@@ -1111,10 +1249,10 @@ function CreateMeetingDialog({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           leaderId,
-          name,
-          description,
-          days,
-          time: clock,
+          name: values.name,
+          description: values.description,
+          days: values.days,
+          time: values.time.slice(0, 5),
         }),
       });
       if (!response.ok) {
@@ -1147,77 +1285,108 @@ function CreateMeetingDialog({
       pending={saving}
       onConfirm={() => void submit()}
     >
-      <div className="flex flex-col gap-4 text-foreground">
-        <div className="grid gap-2">
-          <Label htmlFor="dgroup-meeting-name">Meeting name</Label>
-          <Input
-            id="dgroup-meeting-name"
-            value={name}
-            disabled={saving}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
+      <MeetingFields
+        idPrefix="dgroup-meeting"
+        values={values}
+        disabled={saving}
+        error={error}
+        onChange={setValues}
+      />
+    </Modal>
+  );
+}
 
-        <div className="grid gap-2">
-          <Label htmlFor="dgroup-meeting-description">Description</Label>
-          <Textarea
-            id="dgroup-meeting-description"
-            value={description}
-            disabled={saving}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
+function EditMeetingDialog({
+  meeting,
+  open,
+  onOpenChange,
+}: {
+  meeting: LeaderDgroupMeeting;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [values, setValues] = React.useState<MeetingDraft>(() =>
+    draftFromMeeting(meeting),
+  );
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const wasOpen = React.useRef(false);
 
-        <div className="grid gap-2">
-          <Label id="dgroup-meeting-days">Days</Label>
-          <div
-            role="group"
-            aria-labelledby="dgroup-meeting-days"
-            className="flex flex-wrap gap-2"
-          >
-            {WEEKDAYS.map((day) => {
-              const selected = days.includes(day.value);
-              return (
-                <Button
-                  key={day.value}
-                  type="button"
-                  size="sm"
-                  variant={selected ? "default" : "outline"}
-                  aria-pressed={selected}
-                  disabled={saving}
-                  className="rounded-full px-3"
-                  onClick={() =>
-                    setDays((current) =>
-                      selected
-                        ? current.filter((item) => item !== day.value)
-                        : [...current, day.value],
-                    )
-                  }
-                >
-                  {day.label}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
+  React.useEffect(() => {
+    if (open && !wasOpen.current) {
+      setValues(draftFromMeeting(meeting));
+      setError(null);
+    }
+    wasOpen.current = open;
+  }, [open, meeting]);
 
-        <div className="grid gap-2">
-          <Label htmlFor="dgroup-meeting-time">Time</Label>
-          <Input
-            id="dgroup-meeting-time"
-            type="time"
-            value={time}
-            disabled={saving}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </div>
+  function handleOpenChange(next: boolean) {
+    if (saving) {
+      return;
+    }
+    onOpenChange(next);
+  }
 
-        {error ? (
-          <p className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </div>
+  async function submit() {
+    const message = meetingDraftError(values);
+    if (message) {
+      setError(message);
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/dgroup/meetings/${encodeURIComponent(meeting.id)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: values.name,
+            description: values.description,
+            days: values.days,
+            time: values.time.slice(0, 5),
+          }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not update this meeting."),
+        );
+      }
+      toast.success("Dgroup meeting updated.");
+      onOpenChange(false);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update this meeting.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={handleOpenChange}
+      icon={<PencilIcon />}
+      title="Edit dgroup meeting"
+      description="Update the name, days, time, and description for this meeting."
+      confirmLabel={saving ? "Saving..." : "Save changes"}
+      confirmVariant="default"
+      pending={saving}
+      onConfirm={() => void submit()}
+    >
+      <MeetingFields
+        idPrefix={`dgroup-meeting-${meeting.id}`}
+        values={values}
+        disabled={saving}
+        error={error}
+        onChange={setValues}
+      />
     </Modal>
   );
 }

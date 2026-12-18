@@ -108,6 +108,95 @@ describe('DgroupService', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('updates a meeting name, description, days, and time', async () => {
+    const update = vi.fn().mockResolvedValue({
+      id: 'meet1',
+      name: 'Youth',
+      description: 'Friday group',
+      days: ['monday', 'friday'],
+      time: '19:00',
+    });
+    const prisma = {
+      dgroupMeeting: {
+        findUnique: vi.fn().mockResolvedValue(meeting),
+        update,
+      },
+    };
+
+    await expect(
+      service(prisma).updateMeeting('meet1', {
+        name: ' Youth ',
+        description: ' Friday group ',
+        days: ['friday', 'monday', 'friday'],
+        time: '19:00',
+      }),
+    ).resolves.toEqual({
+      id: 'meet1',
+      name: 'Youth',
+      description: 'Friday group',
+      days: ['monday', 'friday'],
+      time: '19:00',
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'meet1' },
+      data: {
+        name: 'Youth',
+        description: 'Friday group',
+        days: ['monday', 'friday'],
+        time: '19:00',
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        days: true,
+        time: true,
+      },
+    });
+  });
+
+  it('rejects an update when the meeting is missing', async () => {
+    const update = vi.fn();
+    await expect(
+      service({
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          update,
+        },
+      }).updateMeeting('missing', {
+        name: 'Youth',
+        days: ['friday'],
+        time: '19:00',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects an update with a bad time or no days', async () => {
+    const update = vi.fn();
+    const findUnique = vi.fn();
+    const prisma = {
+      dgroupMeeting: { findUnique, update },
+    };
+
+    await expect(
+      service(prisma).updateMeeting('meet1', {
+        name: 'Youth',
+        days: ['friday'],
+        time: '7pm',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service(prisma).updateMeeting('meet1', {
+        name: 'Youth',
+        days: [],
+        time: '19:00',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
   it('lists meetings by name when no leader is given', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ dgroupMeeting: { findMany } }).listMeetings('  ');

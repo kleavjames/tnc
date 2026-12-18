@@ -69,24 +69,39 @@ const WEEKDAYS = [
 
 type Weekday = (typeof WEEKDAYS)[number];
 
-export type MeetingCreate = {
-  leaderId: string;
+export type MeetingDetails = {
   name: string;
   description: string;
   days: Weekday[];
   time: string;
 };
 
+export type MeetingCreate = MeetingDetails & {
+  leaderId: string;
+};
+
 export function parseMeetingCreate(body: unknown): MeetingCreate {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw new BadRequestException('Meeting details are required');
-  }
-  const record = body as Record<string, unknown>;
+  const record = meetingRecord(body);
   const leaderId =
     typeof record.leaderId === 'string' ? record.leaderId.trim() : '';
   if (!leaderId) {
     throw new BadRequestException('leaderId is required');
   }
+  return { leaderId, ...parseMeetingDetails(record) };
+}
+
+export function parseMeetingUpdate(body: unknown): MeetingDetails {
+  return parseMeetingDetails(meetingRecord(body));
+}
+
+function meetingRecord(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new BadRequestException('Meeting details are required');
+  }
+  return body as Record<string, unknown>;
+}
+
+function parseMeetingDetails(record: Record<string, unknown>): MeetingDetails {
   const name = typeof record.name === 'string' ? record.name.trim() : '';
   if (!name) {
     throw new BadRequestException('name is required');
@@ -109,7 +124,6 @@ export function parseMeetingCreate(body: unknown): MeetingCreate {
     throw new BadRequestException('time must be HH:MM');
   }
   return {
-    leaderId,
     name,
     description:
       typeof record.description === 'string' ? record.description.trim() : '',
