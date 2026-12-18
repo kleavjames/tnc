@@ -8,7 +8,7 @@ export function PlaceholderPage({
   description: string;
 }) {
   return (
-    <div className="flex flex-1 flex-col gap-2 p-6 lg:p-8">
+    <div className="flex flex-1 flex-col gap-2 p-6 lg:p-8 bg-background h-full">
       {eyebrow ? (
         <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">
           {eyebrow}

@@ -30,7 +30,7 @@ const FILTERS = [
 
 export default function MembersLoading() {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 p-6 lg:p-8">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 p-6 lg:p-8 bg-background h-full">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
