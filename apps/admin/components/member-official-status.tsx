@@ -65,7 +65,7 @@ function BecomeOfficialMemberButton({ memberId }: { memberId: string }) {
         disabled={saving}
         onClick={() => void promote()}
       >
-        Become an official member
+        Make official member
       </Button>
       {error ? (
         <p className="text-sm text-destructive" role="alert">

@@ -71,7 +71,7 @@ export function SignInForm() {
 
       <FieldDescription>
         Not on the ministry team? Sermons are available to everyone at{" "}
-        <a href="https://truenorth.church/sermons">truenorth.church/sermons</a>
+        <a href="https://tnc.org.ph/resources">tnc.org.ph/resources</a>
       </FieldDescription>
     </form>
   );

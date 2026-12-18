@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MoreHorizontalIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -20,11 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@repo/ui/components/input-group";
+import { Input } from "@repo/ui/components/input";
 import { Modal } from "@repo/ui/modal";
 import {
   Pagination,
@@ -50,6 +47,7 @@ import {
 } from "./assign-dgroup-dialog";
 import { CreateMemberDialog } from "./create-member-dialog";
 import type { ChurchBranch } from "../lib/church-branches";
+import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
 import { Separator } from "@repo/ui/components/separator";
@@ -174,119 +172,133 @@ export function MembersView({
           <CardHeader>
             <CardTitle>Filters</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div>
-              <InputGroup className="w-full max-w-sm justify-self-start rounded-md sm:col-span-3">
-                <InputGroupInput
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search name, mobile, or ID..."
-                />
-                <InputGroupAddon>
-                  <SearchIcon />
-                </InputGroupAddon>
-              </InputGroup>
-            </div>
-            <div className="flex flex-wrap gap-x-10 gap-y-4">
+          <CardContent className="flex flex-wrap gap-x-10 gap-y-4">
+            <FilterGroup
+              id="member-membership-type"
+              label="Membership type"
+              value={membership}
+              options={MEMBERSHIP_TYPES}
+              onChange={(value) => {
+                setMembership(value);
+                setPage(1);
+              }}
+            />
+            {branches.length > 0 ? (
               <FilterGroup
-                id="member-membership-type"
-                label="Membership type"
-                value={membership}
-                options={MEMBERSHIP_TYPES}
+                id="member-branch"
+                label="Branch"
+                value={branchId}
+                options={[
+                  { value: ALL, label: "All" },
+                  ...branches.map((branch) => ({
+                    value: branch.id,
+                    label: branch.branch,
+                  })),
+                ]}
                 onChange={(value) => {
-                  setMembership(value);
+                  setBranchId(value);
                   setPage(1);
                 }}
               />
-              {branches.length > 0 ? (
-                <FilterGroup
-                  id="member-branch"
-                  label="Branch"
-                  value={branchId}
-                  options={[
-                    { value: ALL, label: "All" },
-                    ...branches.map((branch) => ({
-                      value: branch.id,
-                      label: branch.branch,
-                    })),
-                  ]}
-                  onChange={(value) => {
-                    setBranchId(value);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
-              <FilterGroup
-                id="member-gender"
-                label="Gender"
-                value={gender}
-                options={GENDERS}
-                onChange={(value) => {
-                  setGender(value);
-                  setPage(1);
-                }}
-              />
-              <FilterGroup
-                id="member-dgroup-leader"
-                label="Dgroup leader"
-                value={dgroupLeader}
-                options={DGROUP_LEADERS}
-                onChange={(value) => {
-                  setDgroupLeader(value);
-                  setPage(1);
-                }}
-              />
-              <FilterGroup
-                id="member-civil-status"
-                label="Civil status"
-                value={civilStatus}
-                options={CIVIL_STATUSES}
-                onChange={(value) => {
-                  setCivilStatus(value);
-                  setPage(1);
-                }}
-              />
-            </div>
+            ) : null}
+            <FilterGroup
+              id="member-gender"
+              label="Gender"
+              value={gender}
+              options={GENDERS}
+              onChange={(value) => {
+                setGender(value);
+                setPage(1);
+              }}
+            />
+            <FilterGroup
+              id="member-dgroup-leader"
+              label="Dgroup leader"
+              value={dgroupLeader}
+              options={DGROUP_LEADERS}
+              onChange={(value) => {
+                setDgroupLeader(value);
+                setPage(1);
+              }}
+            />
+            <FilterGroup
+              id="member-civil-status"
+              label="Civil status"
+              value={civilStatus}
+              options={CIVIL_STATUSES}
+              onChange={(value) => {
+                setCivilStatus(value);
+                setPage(1);
+              }}
+            />
           </CardContent>
         </Card>
       ) : null}
 
-      {visibleMembers.length === 0 ? (
+      {members.length === 0 ? (
         <p className="rounded-md border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-          {emptyMembersMessage(members.length, query, filtersActive)}
+          No people in the directory yet.
         </p>
       ) : (
-        <div className="min-w-0 overflow-x-auto rounded-md border">
-          <Table>
+        <div className="min-w-0 overflow-hidden rounded-md border bg-card">
+          <Table className="border-separate border-spacing-0">
             <TableHeader>
-              <TableRow>
-                <TableHead className="font-bold text-muted-foreground">
-                  Name
+              <TableRow className="hover:bg-transparent">
+                <TableHead
+                  colSpan={6}
+                  className="h-auto border-b bg-primary/15 py-2"
+                >
+                  <div className="relative">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search names..."
+                      aria-label="Search members"
+                      className="bg-card pl-8"
+                    />
+                  </div>
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+              </TableRow>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  Member
+                </TableHead>
+                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   DGroup
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Membership ID
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Mobile
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Email
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Actions
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {pageMembers.map((member) => (
-                <MemberRow key={member.id} member={member} />
-              ))}
+            <TableBody className="[&_tr:last-child_td]:border-b-0">
+              {pageMembers.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell
+                    colSpan={6}
+                    className="bg-card py-8 text-center text-sm text-muted-foreground"
+                  >
+                    {emptyMembersMessage(query, filtersActive)}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                pageMembers.map((member) => (
+                  <MemberRow key={member.id} member={member} />
+                ))
+              )}
             </TableBody>
           </Table>
         </div>
@@ -332,7 +344,7 @@ function MemberRow({ member }: { member: Member }) {
 
   return (
     <TableRow
-      className="group cursor-pointer"
+      className="group cursor-pointer hover:bg-transparent"
       onClick={() => {
         if (window.getSelection()?.toString()) {
           return;
@@ -340,18 +352,32 @@ function MemberRow({ member }: { member: Member }) {
         router.push(`/members/${member.id}`);
       }}
     >
-      <TableCell>
-        <span className="inline-flex flex-wrap items-center gap-2">
-          {memberName(member)}
-        </span>
+      <TableCell className="border-b bg-card whitespace-normal group-hover:bg-muted/50">
+        <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+          <Avatar>
+            <AvatarFallback className={memberAvatarTone(member.id)}>
+              {memberInitials(member)}
+            </AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 font-semibold">{memberName(member)}</span>
+        </div>
       </TableCell>
-      <TableCell>{dgroupStatus(member, () => setAssignOpen(true))}</TableCell>
-      <TableCell className="font-medium">
+      <TableCell className="border-b bg-card group-hover:bg-muted/50">
+        {dgroupStatus(member, () => setAssignOpen(true))}
+      </TableCell>
+      <TableCell className="border-b bg-card font-medium group-hover:bg-muted/50">
         {member.membershipId ?? "—"}
       </TableCell>
-      <TableCell>{member.mobileNumber}</TableCell>
-      <TableCell>{member.email ?? "—"}</TableCell>
-      <TableCell onClick={(event) => event.stopPropagation()}>
+      <TableCell className="border-b bg-card group-hover:bg-muted/50">
+        {member.mobileNumber}
+      </TableCell>
+      <TableCell className="border-b bg-card group-hover:bg-muted/50">
+        {member.email ?? "—"}
+      </TableCell>
+      <TableCell
+        className="border-b bg-card group-hover:bg-muted/50"
+        onClick={(event) => event.stopPropagation()}
+      >
         <MemberActions
           member={member}
           assignOpen={canAssignDgroup ? assignOpen : false}
@@ -686,14 +712,7 @@ function filterMembers(
   });
 }
 
-function emptyMembersMessage(
-  memberCount: number,
-  query: string,
-  filtersActive: boolean,
-): string {
-  if (memberCount === 0) {
-    return "No people in the directory yet.";
-  }
+function emptyMembersMessage(query: string, filtersActive: boolean): string {
   if (query.trim() && !filtersActive) {
     return "No members match this search.";
   }
