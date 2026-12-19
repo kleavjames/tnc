@@ -740,8 +740,8 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
         <Table className="w-full table-fixed border-separate border-spacing-0">
           <colgroup>
             <col style={lockedColumn(MEMBER_COLUMN)} />
-            <col style={lockedColumn(ID_COLUMN)} />
             <col />
+            <col style={lockedColumn(ACTIONS_COLUMN)} />
           </colgroup>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -820,7 +820,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
               </TableHead>
               <TableHead
                 style={{
-                  ...lockedColumn(ID_COLUMN),
+                  ...flexibleColumn(ID_COLUMN),
                   left: MEMBER_COLUMN,
                 }}
                 className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
@@ -828,7 +828,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                 Membership ID
               </TableHead>
               <TableHead
-                style={flexibleColumn(ACTIONS_COLUMN)}
+                style={lockedColumn(ACTIONS_COLUMN)}
                 className="border-b bg-card text-right text-xs font-bold tracking-wide text-muted-foreground uppercase"
               >
                 Actions
@@ -876,7 +876,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                   </TableCell>
                   <TableCell
                     style={{
-                      ...lockedColumn(ID_COLUMN),
+                      ...flexibleColumn(ID_COLUMN),
                       left: MEMBER_COLUMN,
                     }}
                     className="sticky z-10 border-r bg-card font-medium group-hover:bg-muted/50"
@@ -884,7 +884,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                     {member.membershipId ?? "—"}
                   </TableCell>
                   <TableCell
-                    style={flexibleColumn(ACTIONS_COLUMN)}
+                    style={lockedColumn(ACTIONS_COLUMN)}
                     className="bg-card text-right group-hover:bg-muted/50"
                   >
                     <DropdownMenu>
