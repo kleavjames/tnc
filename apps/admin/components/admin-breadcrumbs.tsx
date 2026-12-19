@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,7 +13,9 @@ import {
 } from "@repo/ui/components/breadcrumb";
 import {
   applyMeta,
+  crumbHref,
   fallbackCrumbs,
+  LIST_SEARCH_PATHS,
   nextTrail,
   normalizePath,
   readStoredTrail,
@@ -21,6 +23,7 @@ import {
   type BreadcrumbCrumb,
   type BreadcrumbPageMeta,
 } from "@/lib/admin-breadcrumbs";
+import { readStoredListSearch } from "@/lib/use-list-search-query";
 
 type BreadcrumbContextValue = {
   crumbs: BreadcrumbCrumb[];
@@ -30,6 +33,25 @@ type BreadcrumbContextValue = {
 const BreadcrumbContext = React.createContext<BreadcrumbContextValue | null>(
   null,
 );
+
+function withStoredListSearch(
+  trail: BreadcrumbCrumb[],
+  currentPath: string,
+): BreadcrumbCrumb[] {
+  return trail.map((crumb) => {
+    const crumbPath = normalizePath(crumb.href);
+    if (crumbPath === currentPath || !LIST_SEARCH_PATHS.has(crumbPath)) {
+      return crumb;
+    }
+    const stored = readStoredListSearch(crumbPath);
+    const params = new URLSearchParams();
+    if (stored) {
+      params.set("q", stored);
+    }
+    const href = crumbHref(crumbPath, params.toString());
+    return href === crumb.href ? crumb : { ...crumb, href };
+  });
+}
 
 function sameCrumbs(left: BreadcrumbCrumb[], right: BreadcrumbCrumb[]) {
   return (
@@ -41,29 +63,46 @@ function sameCrumbs(left: BreadcrumbCrumb[], right: BreadcrumbCrumb[]) {
   );
 }
 
-function sameHrefs(left: BreadcrumbCrumb[], right: BreadcrumbCrumb[]) {
-  return (
-    left.length === right.length &&
-    left.every((crumb, index) => crumb.href === right[index]?.href)
-  );
-}
+const SuspendedBreadcrumbContext: BreadcrumbContextValue = {
+  crumbs: [],
+  setPageMeta: () => {},
+};
 
 export function AdminBreadcrumbProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  return (
+    <React.Suspense
+      fallback={
+        <BreadcrumbContext.Provider value={SuspendedBreadcrumbContext}>
+          {children}
+        </BreadcrumbContext.Provider>
+      }
+    >
+      <AdminBreadcrumbProviderInner>{children}</AdminBreadcrumbProviderInner>
+    </React.Suspense>
+  );
+}
+
+function AdminBreadcrumbProviderInner({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const path = normalizePath(pathname);
+  const search = searchParams.toString();
   const [metaByHref, setMetaByHref] = React.useState<
     Record<string, BreadcrumbPageMeta>
   >({});
   const [trail, setTrail] = React.useState<BreadcrumbCrumb[]>(() =>
-    fallbackCrumbs(path),
+    fallbackCrumbs(path, {}, search),
   );
   const previousPathname = React.useRef<string | null>(null);
   const restored = React.useRef(false);
-  const trailKind = React.useRef<"fallback" | "origin">("fallback");
 
   const setPageMeta = React.useCallback(
     (href: string, meta: BreadcrumbPageMeta) => {
@@ -83,44 +122,48 @@ export function AdminBreadcrumbProvider({
   );
 
   React.useEffect(() => {
+    const livePath = normalizePath(window.location.pathname);
+    const liveSearch = window.location.search.replace(/^\?/, "");
+    if (livePath !== path) {
+      return;
+    }
+
     if (!restored.current) {
       restored.current = true;
       const stored = readStoredTrail();
       const restoredTrail =
-        stored.at(-1)?.href === path
-          ? applyMeta(stored, metaByHref)
-          : fallbackCrumbs(path, metaByHref);
-      trailKind.current = sameHrefs(restoredTrail, fallbackCrumbs(path))
-        ? "fallback"
-        : "origin";
+        normalizePath(stored.at(-1)?.href ?? "") === path
+          ? nextTrail({
+              pathname: path,
+              previousPathname: path,
+              trail: stored,
+              metaByHref,
+              search: liveSearch,
+            })
+          : fallbackCrumbs(path, metaByHref, liveSearch);
       previousPathname.current = path;
-      setTrail(restoredTrail);
-      writeStoredTrail(restoredTrail);
+      const restoredWithSearch = withStoredListSearch(restoredTrail, path);
+      setTrail(restoredWithSearch);
+      writeStoredTrail(restoredWithSearch);
       return;
     }
 
     setTrail((current) => {
-      const navigated = previousPathname.current !== path;
-      const next = navigated
-        ? nextTrail({
-            pathname: path,
-            previousPathname: previousPathname.current,
-            trail: current,
-            metaByHref,
-          })
-        : trailKind.current === "fallback"
-          ? fallbackCrumbs(path, metaByHref)
-          : applyMeta(current, metaByHref);
-      if (navigated) {
-        trailKind.current = sameHrefs(next, fallbackCrumbs(path, metaByHref))
-          ? "fallback"
-          : "origin";
-      }
+      const next = withStoredListSearch(
+        nextTrail({
+          pathname: path,
+          previousPathname: previousPathname.current,
+          trail: current,
+          metaByHref,
+          search: liveSearch,
+        }),
+        path,
+      );
       previousPathname.current = path;
       writeStoredTrail(next);
       return sameCrumbs(current, next) ? current : next;
     });
-  }, [path, metaByHref]);
+  }, [path, search, metaByHref]);
 
   const crumbs = applyMeta(trail, metaByHref);
   const value = React.useMemo(

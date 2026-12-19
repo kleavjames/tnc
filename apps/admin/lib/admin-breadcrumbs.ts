@@ -21,6 +21,8 @@ const SIDEBAR_ROOTS = new Set([
   "/media",
 ]);
 
+export const LIST_SEARCH_PATHS = new Set(["/members", "/glc", "/dgroups"]);
+
 const STATIC_LABELS: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/resources": "Resources",
@@ -47,6 +49,25 @@ export function normalizePath(pathname: string): string {
 
 export function isSidebarRoot(pathname: string): boolean {
   return SIDEBAR_ROOTS.has(normalizePath(pathname));
+}
+
+export function crumbHref(pathname: string, search = ""): string {
+  const path = normalizePath(pathname);
+  if (!LIST_SEARCH_PATHS.has(path)) {
+    return path;
+  }
+  const params = new URLSearchParams(
+    search.startsWith("?") ? search.slice(1) : search,
+  );
+  const query = params.get("q");
+  if (!query) {
+    return path;
+  }
+  return `${path}?q=${encodeURIComponent(query)}`;
+}
+
+function crumbPath(href: string): string {
+  return normalizePath(href);
 }
 
 export function memberIdFromPath(pathname: string): string | null {
@@ -91,14 +112,16 @@ export function defaultLabel(
 export function crumbFor(
   pathname: string,
   meta?: BreadcrumbPageMeta,
+  search = "",
 ): BreadcrumbCrumb {
-  const href = normalizePath(pathname);
-  return { href, label: defaultLabel(href, meta) };
+  const path = normalizePath(pathname);
+  return { href: crumbHref(path, search), label: defaultLabel(path, meta) };
 }
 
 export function fallbackCrumbs(
   pathname: string,
   metaByHref: Record<string, BreadcrumbPageMeta> = {},
+  search = "",
 ): BreadcrumbCrumb[] {
   const path = normalizePath(pathname);
   const meta = metaByHref[path];
@@ -123,7 +146,7 @@ export function fallbackCrumbs(
     return [crumbFor("/resources"), crumbFor(path, meta)];
   }
 
-  return [crumbFor(path, meta)];
+  return [crumbFor(path, meta, search)];
 }
 
 export function applyMeta(
@@ -132,8 +155,28 @@ export function applyMeta(
 ): BreadcrumbCrumb[] {
   return trail.map((crumb) => ({
     href: crumb.href,
-    label: defaultLabel(crumb.href, metaByHref[crumb.href]),
+    label: defaultLabel(crumb.href, metaByHref[crumbPath(crumb.href)]),
   }));
+}
+
+function withCurrentHref(
+  trail: BreadcrumbCrumb[],
+  path: string,
+  search: string,
+  metaByHref: Record<string, BreadcrumbPageMeta>,
+): BreadcrumbCrumb[] {
+  const last = trail.at(-1);
+  if (!last || crumbPath(last.href) !== path) {
+    return fallbackCrumbs(path, metaByHref, search);
+  }
+  const href = crumbHref(path, search);
+  if (last.href === href) {
+    return trail;
+  }
+  return [
+    ...trail.slice(0, -1),
+    { href, label: defaultLabel(path, metaByHref[path]) },
+  ];
 }
 
 export function nextTrail(options: {
@@ -141,43 +184,46 @@ export function nextTrail(options: {
   previousPathname: string | null;
   trail: BreadcrumbCrumb[];
   metaByHref?: Record<string, BreadcrumbPageMeta>;
+  search?: string;
 }): BreadcrumbCrumb[] {
   const path = normalizePath(options.pathname);
   const previous = options.previousPathname
     ? normalizePath(options.previousPathname)
     : null;
   const metaByHref = options.metaByHref ?? {};
+  const search = options.search ?? "";
   const trail = applyMeta(options.trail, metaByHref);
-  const current = crumbFor(path, metaByHref[path]);
+  const current = crumbFor(path, metaByHref[path], search);
 
   if (previous === null) {
-    if (trail.at(-1)?.href === path) {
-      return trail;
-    }
-    return fallbackCrumbs(path, metaByHref);
+    return withCurrentHref(trail, path, search, metaByHref);
   }
 
   if (path === previous) {
-    if (trail.at(-1)?.href === path) {
-      return trail;
-    }
-    return fallbackCrumbs(path, metaByHref);
+    return withCurrentHref(trail, path, search, metaByHref);
   }
 
-  const existingIndex = trail.findIndex((crumb) => crumb.href === path);
+  const existingIndex = trail.findIndex(
+    (crumb) => crumbPath(crumb.href) === path,
+  );
   if (existingIndex >= 0) {
-    return trail.slice(0, existingIndex + 1);
+    return withCurrentHref(
+      trail.slice(0, existingIndex + 1),
+      path,
+      search,
+      metaByHref,
+    );
   }
 
   if (isSidebarRoot(path)) {
     return [current];
   }
 
-  if (trail.at(-1)?.href === previous) {
+  if (crumbPath(trail.at(-1)?.href ?? "") === previous) {
     return [...trail, current];
   }
 
-  return fallbackCrumbs(path, metaByHref);
+  return fallbackCrumbs(path, metaByHref, search);
 }
 
 export function readStoredTrail(): BreadcrumbCrumb[] {
@@ -202,9 +248,14 @@ export function readStoredTrail(): BreadcrumbCrumb[] {
       ) {
         return [];
       }
+      const href = (item as BreadcrumbCrumb).href;
+      const queryIndex = href.indexOf("?");
       return [
         {
-          href: normalizePath((item as BreadcrumbCrumb).href),
+          href: crumbHref(
+            href,
+            queryIndex >= 0 ? href.slice(queryIndex + 1) : "",
+          ),
           label: (item as BreadcrumbCrumb).label,
         },
       ];

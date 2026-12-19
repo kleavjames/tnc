@@ -39,6 +39,7 @@ import {
 } from "@/lib/dgroup-weeks";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
+import { useListSearchQuery } from "@/lib/use-list-search-query";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
@@ -66,7 +67,7 @@ export function DgroupAttendanceView({
   const years = yearsThrough(currentYear);
   const topRef = React.useRef<HTMLDivElement>(null);
   const [year, setYear] = React.useState(defaultYear(currentYear));
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListSearchQuery();
   const [branchId, setBranchId] = React.useState(ALL_BRANCHES);
   const [page, setPage] = React.useState(1);
   const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});

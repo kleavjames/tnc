@@ -55,6 +55,7 @@ import type { ChurchBranch } from "../lib/church-branches";
 import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
+import { useListSearchQuery } from "../lib/use-list-search-query";
 import { Separator } from "@repo/ui/components/separator";
 
 const ALL = "all";
@@ -99,7 +100,7 @@ export function MembersView({
   pendingCount: number;
   churchBranches: ChurchBranch[];
 }) {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListSearchQuery();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [branchId, setBranchId] = React.useState(ALL);
   const [gender, setGender] =
