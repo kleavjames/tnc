@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2Icon, UserRoundIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -134,16 +133,6 @@ export function PendingMembersView({ members }: { members: Member[] }) {
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-      <div>
-        <Button
-          nativeButton={false}
-          variant="outline"
-          render={<Link href="/members" />}
-        >
-          Members
-        </Button>
-      </div>
-
       <div className="flex flex-col gap-1">
         <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">
           Content

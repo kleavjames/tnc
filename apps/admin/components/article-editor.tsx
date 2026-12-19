@@ -1,10 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import Link from "next/link";
 import {
   CalendarIcon,
-  ChevronRightIcon,
   DownloadIcon,
   LinkIcon,
   ListIcon,
@@ -869,16 +867,6 @@ export function ArticleEditor({
       <style>{articleBodyCss}</style>
       <header className="sticky top-0 z-10 flex flex-col gap-3 bg-card/95 px-4 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <Link
-            href="/resources"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            Articles
-          </Link>
-          <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-          <span className="font-medium">
-            {article ? "Edit article" : "New article"}
-          </span>
           <span className="text-muted-foreground">
             {languageLabel}
             {statusLabel ? ` · ${statusLabel}` : ""}

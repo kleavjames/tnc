@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ArticleEditor } from "@/components/article-editor";
+import { BreadcrumbCurrent } from "@/components/admin-breadcrumbs";
 import { getSeries } from "@/lib/series";
 
 export const metadata: Metadata = {
@@ -8,5 +9,10 @@ export const metadata: Metadata = {
 
 export default async function NewArticlePage() {
   const series = await getSeries();
-  return <ArticleEditor series={series} />;
+  return (
+    <>
+      <BreadcrumbCurrent href="/resources/new" label="New article" />
+      <ArticleEditor series={series} />
+    </>
+  );
 }

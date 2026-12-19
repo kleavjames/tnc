@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
-import { Button } from "@repo/ui/components/button";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@repo/ui/components/tabs";
+import { BreadcrumbCurrent } from "@/components/admin-breadcrumbs";
 import { DgroupMeetingsPanel } from "@/components/dgroup-meetings-panel";
 import { GlcMemberView } from "@/components/glc-member-view";
 import { MemberOfficialStatus } from "@/components/member-official-status";
@@ -51,15 +50,11 @@ export default async function MemberPage({
 
   return (
     <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8 bg-background h-full">
-      <div>
-        <Button
-          nativeButton={false}
-          variant="outline"
-          render={<Link href={pending ? "/members/pending" : "/members"} />}
-        >
-          {pending ? "Pending registrations" : "Members"}
-        </Button>
-      </div>
+      <BreadcrumbCurrent
+        href={`/members/${member.id}`}
+        label={memberName(member)}
+        pending={pending}
+      />
 
       <Card>
         <CardContent>
