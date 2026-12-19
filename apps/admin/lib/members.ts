@@ -31,6 +31,13 @@ export type Member = {
     name: string;
     days: string[];
     time: string;
+    leader: { firstName: string; lastName: string };
+  } | null;
+  glc: {
+    completed: boolean;
+    level: number;
+    book: number;
+    session: number;
   } | null;
   dgroupMeetings: {
     id: string;
@@ -156,6 +163,10 @@ function parseMember(value: unknown): Member | null {
   if (dgroupRequest === undefined) {
     return null;
   }
+  const glc = glcSummary(record.glc);
+  if (glc === undefined) {
+    return null;
+  }
 
   return {
     id: record.id,
@@ -181,6 +192,7 @@ function parseMember(value: unknown): Member | null {
     dgroupMeeting,
     dgroupMeetings: meetings(record.dgroupMeetings),
     dgroupRequest,
+    glc,
   };
 }
 
@@ -279,10 +291,12 @@ function attendedMeeting(value: unknown): Member["dgroupMeeting"] | undefined {
     return undefined;
   }
   const meeting = value as Record<string, unknown>;
+  const leader = meetingLeader(meeting.leader);
   if (
     typeof meeting.id !== "string" ||
     typeof meeting.name !== "string" ||
-    typeof meeting.time !== "string"
+    typeof meeting.time !== "string" ||
+    !leader
   ) {
     return undefined;
   }
@@ -293,6 +307,47 @@ function attendedMeeting(value: unknown): Member["dgroupMeeting"] | undefined {
       ? meeting.days.filter((day): day is string => typeof day === "string")
       : [],
     time: meeting.time,
+    leader,
+  };
+}
+
+function meetingLeader(
+  value: unknown,
+): { firstName: string; lastName: string } | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const leader = value as Record<string, unknown>;
+  if (
+    typeof leader.firstName !== "string" ||
+    typeof leader.lastName !== "string"
+  ) {
+    return null;
+  }
+  return { firstName: leader.firstName, lastName: leader.lastName };
+}
+
+function glcSummary(value: unknown): Member["glc"] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+  const summary = value as Record<string, unknown>;
+  if (
+    typeof summary.completed !== "boolean" ||
+    typeof summary.level !== "number" ||
+    typeof summary.book !== "number" ||
+    typeof summary.session !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    completed: summary.completed,
+    level: summary.level,
+    book: summary.book,
+    session: summary.session,
   };
 }
 

@@ -3,7 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MoreHorizontalIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import {
+  LibraryBigIcon,
+  MoreHorizontalIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Badge } from "@repo/ui/components/badge";
@@ -81,6 +86,7 @@ const MEMBERSHIP_TYPES = [
 ] as const;
 
 const PAGE_SIZES = [25, 50, 75, 100] as const;
+const NAME_COLUMN = "16rem";
 
 type PageSize = (typeof PAGE_SIZES)[number];
 
@@ -264,22 +270,25 @@ export function MembersView({
                 </TableHead>
               </TableRow>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
-                  Member
+                <TableHead
+                  style={lockedColumn(NAME_COLUMN)}
+                  className="sticky left-0 z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+                >
+                  Name
                 </TableHead>
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
-                  DGroup
+                <TableHead className="min-w-40 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  Dgroup
                 </TableHead>
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                <TableHead className="min-w-52 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  GLC
+                </TableHead>
+                <TableHead className="min-w-36 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Membership ID
                 </TableHead>
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                <TableHead className="min-w-32 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Mobile
                 </TableHead>
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
-                  Email
-                </TableHead>
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                <TableHead className="min-w-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Actions
                 </TableHead>
               </TableRow>
@@ -352,7 +361,10 @@ function MemberRow({ member }: { member: Member }) {
         router.push(`/members/${member.id}`);
       }}
     >
-      <TableCell className="border-b bg-card whitespace-normal group-hover:bg-muted/50">
+      <TableCell
+        style={lockedColumn(NAME_COLUMN)}
+        className="sticky left-0 z-10 border-r border-b bg-card whitespace-normal shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)] group-hover:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]"
+      >
         <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
           <Avatar>
             <AvatarFallback className={memberAvatarTone(member.id)}>
@@ -362,17 +374,20 @@ function MemberRow({ member }: { member: Member }) {
           <span className="min-w-0 font-semibold">{memberName(member)}</span>
         </div>
       </TableCell>
-      <TableCell className="border-b bg-card group-hover:bg-muted/50">
+      <TableCell className="min-w-40 border-b bg-card group-hover:bg-muted/50">
         {dgroupStatus(member, () => setAssignOpen(true))}
       </TableCell>
-      <TableCell className="border-b bg-card font-medium group-hover:bg-muted/50">
+      <TableCell
+        className="min-w-52 border-b bg-card group-hover:bg-muted/50"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <GlcCell member={member} />
+      </TableCell>
+      <TableCell className="min-w-36 border-b bg-card font-medium group-hover:bg-muted/50">
         {member.membershipId ?? "—"}
       </TableCell>
-      <TableCell className="border-b bg-card group-hover:bg-muted/50">
+      <TableCell className="min-w-32 border-b bg-card group-hover:bg-muted/50">
         {member.mobileNumber}
-      </TableCell>
-      <TableCell className="border-b bg-card group-hover:bg-muted/50">
-        {member.email ?? "—"}
       </TableCell>
       <TableCell
         className="border-b bg-card group-hover:bg-muted/50"
@@ -622,18 +637,10 @@ function FilterGroup<T extends string>({
 
 function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
   if (member.isDgroupLeader) {
-    return (
-      <span className="text-xs bg-primary text-white px-2 py-1 rounded-md">
-        Leader
-      </span>
-    );
+    return memberName(member);
   }
   if (member.dgroupMeeting) {
-    return (
-      <span className="text-xs bg-foreground text-background px-2 py-1 rounded-md">
-        Member
-      </span>
-    );
+    return memberName(member.dgroupMeeting.leader);
   }
   return (
     <Button
@@ -647,6 +654,83 @@ function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
       Assign dgroup
     </Button>
   );
+}
+
+function GlcCell({ member }: { member: Member }) {
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [starting, setStarting] = React.useState(false);
+  const name = memberName(member);
+
+  function onOpenChange(open: boolean) {
+    if (starting) {
+      return;
+    }
+    setConfirmOpen(open);
+  }
+
+  async function start() {
+    setStarting(true);
+    try {
+      const response = await fetch(
+        `/api/glc/members/${encodeURIComponent(member.id)}/progress`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        throw new Error("Could not start GLC.");
+      }
+      toast.success("GLC started.");
+      setConfirmOpen(false);
+      router.refresh();
+    } catch {
+      toast.error("Could not start GLC.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  if (member.membershipType === "dgroup") {
+    return "—";
+  }
+  if (member.glc?.completed) {
+    return "Completed";
+  }
+  if (member.glc) {
+    return `GLC ${member.glc.level} · Book ${member.glc.book} · Session ${member.glc.session}`;
+  }
+  return (
+    <>
+      <Modal
+        open={confirmOpen}
+        onOpenChange={onOpenChange}
+        icon={<LibraryBigIcon />}
+        title="Start GLC"
+        description="Confirm enrollment in GLC."
+        confirmLabel={starting ? "Starting..." : "Start GLC"}
+        confirmVariant="default"
+        pending={starting}
+        onConfirm={() => void start()}
+      >
+        <p>
+          Enroll{" "}
+          <span className="font-semibold text-foreground">“{name}”</span> in
+          GLC? They will start at the first session.
+        </p>
+      </Modal>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={starting}
+        onClick={() => setConfirmOpen(true)}
+      >
+        Start GLC
+      </Button>
+    </>
+  );
+}
+
+function lockedColumn(width: string): React.CSSProperties {
+  return { width, minWidth: width, maxWidth: width };
 }
 
 function churchBranches(members: Member[]): Member["branch"][] {
