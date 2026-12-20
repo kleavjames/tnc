@@ -37,7 +37,21 @@ const memberSelect = {
   branch: { select: { id: true, name: true, branch: true } },
   roles: { select: { id: true, name: true } },
   dgroupMeeting: {
-    select: { id: true, name: true, days: true, time: true },
+    select: {
+      id: true,
+      name: true,
+      days: true,
+      time: true,
+      leader: { select: { firstName: true, lastName: true } },
+    },
+  },
+  glcProgress: {
+    select: {
+      sessions: {
+        where: { attended: true },
+        select: { sessionId: true },
+      },
+    },
   },
   dgroupMeetings: {
     select: { id: true, name: true, description: true, days: true, time: true },
@@ -60,6 +74,35 @@ const memberSelect = {
 } as const satisfies Prisma.MemberSelect;
 
 type MemberRow = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
+
+const curriculumSelect = {
+  level: true,
+  books: {
+    orderBy: { number: 'asc' as const },
+    select: {
+      number: true,
+      sessions: {
+        orderBy: { number: 'asc' as const },
+        select: { id: true, number: true },
+      },
+    },
+  },
+} as const;
+
+type CurriculumLevel = {
+  level: number;
+  books: {
+    number: number;
+    sessions: { id: string; number: number }[];
+  }[];
+};
+
+type GlcSummary = {
+  completed: boolean;
+  level: number;
+  book: number;
+  session: number;
+} | null;
 
 @Injectable()
 export class MembersService {
@@ -97,23 +140,29 @@ export class MembersService {
       ];
     }
 
-    const members = await this.prisma.member.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      select: memberSelect,
-    });
-    return members.map(toMember);
+    const [members, curriculum] = await Promise.all([
+      this.prisma.member.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        select: memberSelect,
+      }),
+      this.curriculum(),
+    ]);
+    return members.map((member) => toMember(member, curriculum));
   }
 
   async get(id: string) {
-    const member = await this.prisma.member.findUnique({
-      where: { id },
-      select: memberSelect,
-    });
+    const [member, curriculum] = await Promise.all([
+      this.prisma.member.findUnique({
+        where: { id },
+        select: memberSelect,
+      }),
+      this.curriculum(),
+    ]);
     if (!member) {
       throw new NotFoundException('Member not found');
     }
-    return toMember(member);
+    return toMember(member, curriculum);
   }
 
   /** Public registration. Both forms wait for approval. */
@@ -236,7 +285,7 @@ export class MembersService {
         if (typeof update.membershipId === 'string') {
           await this.notifyApproved(promoted);
         }
-        return toMember(promoted);
+        return toMember(promoted, await this.curriculum());
       }
 
       const member = await this.prisma.member.update({
@@ -244,7 +293,7 @@ export class MembersService {
         data: update,
         select: memberSelect,
       });
-      return toMember(member);
+      return toMember(member, await this.curriculum());
     } catch (error) {
       throw mapMissing(error, 'Member not found');
     }
@@ -307,7 +356,7 @@ export class MembersService {
           select: memberSelect,
         });
         return {
-          member: toMember(member),
+          member: toMember(member, await this.curriculum()),
           alreadyApproved: current.status === 'approved',
         };
       });
@@ -398,16 +447,61 @@ export class MembersService {
       throw new BadRequestException('branchId is invalid');
     }
   }
+
+  private curriculum() {
+    return this.prisma.glc.findMany({
+      orderBy: { level: 'asc' },
+      select: curriculumSelect,
+    }) as Promise<CurriculumLevel[]>;
+  }
 }
 
-function toMember(member: MemberRow) {
-  const { dgroupInvitations, ...rest } = member;
+function toMember(member: MemberRow, curriculum: CurriculumLevel[]) {
+  const { dgroupInvitations, glcProgress, ...rest } = member;
   return {
     ...rest,
     birthdate: member.birthdate.toISOString().slice(0, 10),
     createdAt: member.createdAt.toISOString(),
     dgroupRequest: toDgroupRequest(dgroupInvitations),
+    glc: glcSummary(glcProgress, curriculum),
   };
+}
+
+function glcSummary(
+  progress: MemberRow['glcProgress'] | undefined,
+  curriculum: CurriculumLevel[],
+): GlcSummary {
+  if (!progress) {
+    return null;
+  }
+
+  const attended = new Set(
+    progress.sessions.map((session) => session.sessionId),
+  );
+  let last: GlcSummary = {
+    completed: true,
+    level: 0,
+    book: 0,
+    session: 0,
+  };
+
+  for (const level of curriculum) {
+    for (const book of level.books) {
+      for (const session of book.sessions) {
+        last = {
+          completed: false,
+          level: level.level,
+          book: book.number,
+          session: session.number,
+        };
+        if (!attended.has(session.id)) {
+          return last;
+        }
+      }
+    }
+  }
+
+  return { ...last, completed: true };
 }
 
 function toDgroupRequest(

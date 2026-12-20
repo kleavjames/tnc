@@ -3,8 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MoreHorizontalIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import {
+  LibraryBigIcon,
+  MoreHorizontalIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -20,11 +26,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@repo/ui/components/input-group";
+import { Input } from "@repo/ui/components/input";
 import { Modal } from "@repo/ui/modal";
 import {
   Pagination,
@@ -50,8 +52,10 @@ import {
 } from "./assign-dgroup-dialog";
 import { CreateMemberDialog } from "./create-member-dialog";
 import type { ChurchBranch } from "../lib/church-branches";
+import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
+import { useListSearchQuery } from "../lib/use-list-search-query";
 import { Separator } from "@repo/ui/components/separator";
 
 const ALL = "all";
@@ -83,6 +87,7 @@ const MEMBERSHIP_TYPES = [
 ] as const;
 
 const PAGE_SIZES = [25, 50, 75, 100] as const;
+const NAME_COLUMN = "16rem";
 
 type PageSize = (typeof PAGE_SIZES)[number];
 
@@ -95,7 +100,7 @@ export function MembersView({
   pendingCount: number;
   churchBranches: ChurchBranch[];
 }) {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListSearchQuery();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [branchId, setBranchId] = React.useState(ALL);
   const [gender, setGender] =
@@ -131,7 +136,7 @@ export function MembersView({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 p-6 lg:p-8">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 p-6 lg:p-8 bg-background">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
@@ -174,119 +179,136 @@ export function MembersView({
           <CardHeader>
             <CardTitle>Filters</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div>
-              <InputGroup className="w-full max-w-sm justify-self-start rounded-md sm:col-span-3">
-                <InputGroupInput
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search name, mobile, or ID..."
-                />
-                <InputGroupAddon>
-                  <SearchIcon />
-                </InputGroupAddon>
-              </InputGroup>
-            </div>
-            <div className="flex flex-wrap gap-x-10 gap-y-4">
+          <CardContent className="flex flex-wrap gap-x-10 gap-y-4">
+            <FilterGroup
+              id="member-membership-type"
+              label="Membership type"
+              value={membership}
+              options={MEMBERSHIP_TYPES}
+              onChange={(value) => {
+                setMembership(value);
+                setPage(1);
+              }}
+            />
+            {branches.length > 0 ? (
               <FilterGroup
-                id="member-membership-type"
-                label="Membership type"
-                value={membership}
-                options={MEMBERSHIP_TYPES}
+                id="member-branch"
+                label="Branch"
+                value={branchId}
+                options={[
+                  { value: ALL, label: "All" },
+                  ...branches.map((branch) => ({
+                    value: branch.id,
+                    label: branch.branch,
+                  })),
+                ]}
                 onChange={(value) => {
-                  setMembership(value);
+                  setBranchId(value);
                   setPage(1);
                 }}
               />
-              {branches.length > 0 ? (
-                <FilterGroup
-                  id="member-branch"
-                  label="Branch"
-                  value={branchId}
-                  options={[
-                    { value: ALL, label: "All" },
-                    ...branches.map((branch) => ({
-                      value: branch.id,
-                      label: branch.branch,
-                    })),
-                  ]}
-                  onChange={(value) => {
-                    setBranchId(value);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
-              <FilterGroup
-                id="member-gender"
-                label="Gender"
-                value={gender}
-                options={GENDERS}
-                onChange={(value) => {
-                  setGender(value);
-                  setPage(1);
-                }}
-              />
-              <FilterGroup
-                id="member-dgroup-leader"
-                label="Dgroup leader"
-                value={dgroupLeader}
-                options={DGROUP_LEADERS}
-                onChange={(value) => {
-                  setDgroupLeader(value);
-                  setPage(1);
-                }}
-              />
-              <FilterGroup
-                id="member-civil-status"
-                label="Civil status"
-                value={civilStatus}
-                options={CIVIL_STATUSES}
-                onChange={(value) => {
-                  setCivilStatus(value);
-                  setPage(1);
-                }}
-              />
-            </div>
+            ) : null}
+            <FilterGroup
+              id="member-gender"
+              label="Gender"
+              value={gender}
+              options={GENDERS}
+              onChange={(value) => {
+                setGender(value);
+                setPage(1);
+              }}
+            />
+            <FilterGroup
+              id="member-dgroup-leader"
+              label="Dgroup leader"
+              value={dgroupLeader}
+              options={DGROUP_LEADERS}
+              onChange={(value) => {
+                setDgroupLeader(value);
+                setPage(1);
+              }}
+            />
+            <FilterGroup
+              id="member-civil-status"
+              label="Civil status"
+              value={civilStatus}
+              options={CIVIL_STATUSES}
+              onChange={(value) => {
+                setCivilStatus(value);
+                setPage(1);
+              }}
+            />
           </CardContent>
         </Card>
       ) : null}
 
-      {visibleMembers.length === 0 ? (
+      {members.length === 0 ? (
         <p className="rounded-md border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-          {emptyMembersMessage(members.length, query, filtersActive)}
+          No people in the directory yet.
         </p>
       ) : (
-        <div className="min-w-0 overflow-x-auto rounded-md border">
-          <Table>
+        <div className="min-w-0 overflow-hidden rounded-md border bg-card">
+          <Table className="border-separate border-spacing-0">
             <TableHeader>
-              <TableRow>
-                <TableHead className="font-bold text-muted-foreground">
+              <TableRow className="hover:bg-transparent">
+                <TableHead
+                  colSpan={6}
+                  className="h-auto border-b bg-primary/15 py-2"
+                >
+                  <div className="relative">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search names..."
+                      aria-label="Search members"
+                      className="bg-card pl-8"
+                    />
+                  </div>
+                </TableHead>
+              </TableRow>
+              <TableRow className="hover:bg-transparent">
+                <TableHead
+                  style={lockedColumn(NAME_COLUMN)}
+                  className="sticky left-0 z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+                >
                   Name
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
-                  DGroup
+                <TableHead className="min-w-40 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  Dgroup
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="min-w-52 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  GLC
+                </TableHead>
+                <TableHead className="min-w-36 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Membership ID
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="min-w-32 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Mobile
                 </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
-                  Email
-                </TableHead>
-                <TableHead className="font-bold text-muted-foreground">
+                <TableHead className="min-w-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Actions
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {pageMembers.map((member) => (
-                <MemberRow key={member.id} member={member} />
-              ))}
+            <TableBody className="[&_tr:last-child_td]:border-b-0">
+              {pageMembers.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell
+                    colSpan={6}
+                    className="bg-card py-8 text-center text-sm text-muted-foreground"
+                  >
+                    {emptyMembersMessage(query, filtersActive)}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                pageMembers.map((member) => (
+                  <MemberRow key={member.id} member={member} />
+                ))
+              )}
             </TableBody>
           </Table>
         </div>
@@ -332,7 +354,7 @@ function MemberRow({ member }: { member: Member }) {
 
   return (
     <TableRow
-      className="group cursor-pointer"
+      className="group cursor-pointer hover:bg-transparent"
       onClick={() => {
         if (window.getSelection()?.toString()) {
           return;
@@ -340,18 +362,38 @@ function MemberRow({ member }: { member: Member }) {
         router.push(`/members/${member.id}`);
       }}
     >
-      <TableCell>
-        <span className="inline-flex flex-wrap items-center gap-2">
-          {memberName(member)}
-        </span>
+      <TableCell
+        style={lockedColumn(NAME_COLUMN)}
+        className="sticky left-0 z-10 border-r border-b bg-card whitespace-normal shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)] group-hover:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]"
+      >
+        <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+          <Avatar>
+            <AvatarFallback className={memberAvatarTone(member.id)}>
+              {memberInitials(member)}
+            </AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 font-semibold">{memberName(member)}</span>
+        </div>
       </TableCell>
-      <TableCell>{dgroupStatus(member, () => setAssignOpen(true))}</TableCell>
-      <TableCell className="font-medium">
+      <TableCell className="min-w-40 border-b bg-card group-hover:bg-muted/50">
+        {dgroupStatus(member, () => setAssignOpen(true))}
+      </TableCell>
+      <TableCell
+        className="min-w-52 border-b bg-card group-hover:bg-muted/50"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <GlcCell member={member} />
+      </TableCell>
+      <TableCell className="min-w-36 border-b bg-card font-medium group-hover:bg-muted/50">
         {member.membershipId ?? "—"}
       </TableCell>
-      <TableCell>{member.mobileNumber}</TableCell>
-      <TableCell>{member.email ?? "—"}</TableCell>
-      <TableCell onClick={(event) => event.stopPropagation()}>
+      <TableCell className="min-w-32 border-b bg-card group-hover:bg-muted/50">
+        {member.mobileNumber}
+      </TableCell>
+      <TableCell
+        className="border-b bg-card group-hover:bg-muted/50"
+        onClick={(event) => event.stopPropagation()}
+      >
         <MemberActions
           member={member}
           assignOpen={canAssignDgroup ? assignOpen : false}
@@ -596,18 +638,10 @@ function FilterGroup<T extends string>({
 
 function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
   if (member.isDgroupLeader) {
-    return (
-      <span className="text-xs bg-primary text-white px-2 py-1 rounded-md">
-        Leader
-      </span>
-    );
+    return memberName(member);
   }
   if (member.dgroupMeeting) {
-    return (
-      <span className="text-xs bg-foreground text-background px-2 py-1 rounded-md">
-        Member
-      </span>
-    );
+    return memberName(member.dgroupMeeting.leader);
   }
   return (
     <Button
@@ -621,6 +655,83 @@ function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
       Assign dgroup
     </Button>
   );
+}
+
+function GlcCell({ member }: { member: Member }) {
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [starting, setStarting] = React.useState(false);
+  const name = memberName(member);
+
+  function onOpenChange(open: boolean) {
+    if (starting) {
+      return;
+    }
+    setConfirmOpen(open);
+  }
+
+  async function start() {
+    setStarting(true);
+    try {
+      const response = await fetch(
+        `/api/glc/members/${encodeURIComponent(member.id)}/progress`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        throw new Error("Could not start GLC.");
+      }
+      toast.success("GLC started.");
+      setConfirmOpen(false);
+      router.refresh();
+    } catch {
+      toast.error("Could not start GLC.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  if (member.membershipType === "dgroup") {
+    return "—";
+  }
+  if (member.glc?.completed) {
+    return "Completed";
+  }
+  if (member.glc) {
+    return `GLC ${member.glc.level} · Book ${member.glc.book} · Session ${member.glc.session}`;
+  }
+  return (
+    <>
+      <Modal
+        open={confirmOpen}
+        onOpenChange={onOpenChange}
+        icon={<LibraryBigIcon />}
+        title="Start GLC"
+        description="Confirm enrollment in GLC."
+        confirmLabel={starting ? "Starting..." : "Start GLC"}
+        confirmVariant="default"
+        pending={starting}
+        onConfirm={() => void start()}
+      >
+        <p>
+          Enroll{" "}
+          <span className="font-semibold text-foreground">“{name}”</span> in
+          GLC? They will start at the first session.
+        </p>
+      </Modal>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={starting}
+        onClick={() => setConfirmOpen(true)}
+      >
+        Start GLC
+      </Button>
+    </>
+  );
+}
+
+function lockedColumn(width: string): React.CSSProperties {
+  return { width, minWidth: width, maxWidth: width };
 }
 
 function churchBranches(members: Member[]): Member["branch"][] {
@@ -686,14 +797,7 @@ function filterMembers(
   });
 }
 
-function emptyMembersMessage(
-  memberCount: number,
-  query: string,
-  filtersActive: boolean,
-): string {
-  if (memberCount === 0) {
-    return "No people in the directory yet.";
-  }
+function emptyMembersMessage(query: string, filtersActive: boolean): string {
   if (query.trim() && !filtersActive) {
     return "No members match this search.";
   }

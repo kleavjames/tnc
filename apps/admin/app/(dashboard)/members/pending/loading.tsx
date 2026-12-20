@@ -13,10 +13,6 @@ const ROW_COUNT = 6;
 export default function PendingMembersLoading() {
   return (
     <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-      <div>
-        <Skeleton className="h-8 w-24" />
-      </div>
-
       <div className="flex flex-col gap-1">
         <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">
           Content

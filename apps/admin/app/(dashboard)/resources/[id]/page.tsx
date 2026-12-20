@@ -1,4 +1,5 @@
 import { ArticleEditor } from "@/components/article-editor";
+import { BreadcrumbCurrent } from "@/components/admin-breadcrumbs";
 import { getArticle } from "@/lib/list-articles";
 import { getSeries } from "@/lib/series";
 import type { Metadata } from "next";
@@ -18,5 +19,13 @@ export default async function EditArticlePage({
   if (!article) {
     notFound();
   }
-  return <ArticleEditor article={article} series={series} />;
+  return (
+    <>
+      <BreadcrumbCurrent
+        href={`/resources/${article.id}`}
+        label={article.title || "Article"}
+      />
+      <ArticleEditor article={article} series={series} />
+    </>
+  );
 }

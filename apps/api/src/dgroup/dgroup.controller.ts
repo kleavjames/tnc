@@ -42,6 +42,11 @@ export class DgroupController {
     return this.dgroup.createMeeting(body);
   }
 
+  @Patch('meetings/:meetingId')
+  updateMeeting(@Param('meetingId') meetingId: string, @Body() body: unknown) {
+    return this.dgroup.updateMeeting(meetingId, body);
+  }
+
   @Delete('meetings/:meetingId')
   deleteMeeting(@Param('meetingId') meetingId: string) {
     return this.dgroup.deleteMeeting(meetingId);
@@ -68,6 +73,15 @@ export class DgroupController {
   @Post('meetings/:meetingId/pending-requests')
   requestPending(@Param('meetingId') meetingId: string, @Body() body: unknown) {
     return this.dgroup.requestPending(meetingId, body);
+  }
+
+  @Patch('meetings/:meetingId/members/:memberId')
+  moveMember(
+    @Param('meetingId') meetingId: string,
+    @Param('memberId') memberId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.moveMember(meetingId, memberId, body);
   }
 
   @Delete('meetings/:meetingId/members/:memberId')

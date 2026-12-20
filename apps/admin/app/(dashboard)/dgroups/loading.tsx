@@ -9,11 +9,7 @@ import {
   TableRow,
 } from "@repo/ui/components/table";
 import { cn } from "@repo/ui/lib/utils";
-import {
-  defaultYear,
-  monthsForYear,
-  yearsThrough,
-} from "@/lib/dgroup-weeks";
+import { defaultYear, monthsForYear, yearsThrough } from "@/lib/dgroup-weeks";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
@@ -38,7 +34,7 @@ export default function DGroupsLoading() {
   const nameWidth = `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8 h-full">
       <div className="flex flex-col gap-1">
         <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
           DGroups
@@ -153,10 +149,7 @@ export default function DGroupsLoading() {
                         <Skeleton className="size-8 shrink-0 rounded-full" />
                         <div className="flex min-w-0 flex-col gap-1.5">
                           <Skeleton
-                            className={cn(
-                              "h-4",
-                              NAME_WIDTHS[index] ?? "w-32",
-                            )}
+                            className={cn("h-4", NAME_WIDTHS[index] ?? "w-32")}
                           />
                           {leader ? <Skeleton className="h-3 w-12" /> : null}
                         </div>
@@ -184,9 +177,7 @@ export default function DGroupsLoading() {
                         key={column.id}
                         className={cn(
                           "text-center",
-                          leader
-                            ? LEADER_CELL
-                            : monthTone(column.monthIndex),
+                          leader ? LEADER_CELL : monthTone(column.monthIndex),
                           column.lastInMonth && "border-r",
                         )}
                       >
@@ -214,13 +205,7 @@ export default function DGroupsLoading() {
   );
 }
 
-function FilterSkeleton({
-  label,
-  pills,
-}: {
-  label: string;
-  pills: string[];
-}) {
+function FilterSkeleton({ label, pills }: { label: string; pills: string[] }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">

@@ -4,6 +4,10 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@repo/ui/components/sidebar";
+import {
+  AdminBreadcrumbProvider,
+  AdminBreadcrumbs,
+} from "../../components/admin-breadcrumbs";
 import { AppSidebar } from "../../components/app-sidebar";
 import { InstallPrompt } from "../../components/install-prompt";
 import { ServiceWorkerRegistration } from "../../components/service-worker-registration";
@@ -33,10 +37,13 @@ export default async function DashboardLayout({
       <SidebarInset className="min-w-0 bg-card">
         <ServiceWorkerRegistration />
         <InstallPrompt />
-        <header className="flex h-12 items-center gap-2 px-4">
-          <SidebarTrigger />
-        </header>
-        {children}
+        <AdminBreadcrumbProvider>
+          <header className="flex min-h-12 min-w-0 items-center gap-2 px-4 py-2">
+            <SidebarTrigger className="shrink-0" />
+            <AdminBreadcrumbs />
+          </header>
+          {children}
+        </AdminBreadcrumbProvider>
       </SidebarInset>
     </SidebarProvider>
   );

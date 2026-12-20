@@ -9,6 +9,10 @@ function service(
   prisma: object,
   telnyx: { sendSms: (...args: never[]) => unknown } = { sendSms: vi.fn() },
 ) {
+  const db = prisma as { glc?: { findMany: unknown } };
+  if (!db.glc) {
+    db.glc = { findMany: vi.fn().mockResolvedValue([]) };
+  }
   return new MembersService(prisma as never, telnyx as never);
 }
 
@@ -635,6 +639,110 @@ describe('MembersService', () => {
     const { where } = findMany.mock.calls[0][0];
     expect(where.status).toBe('pending');
     expect(where.OR).toHaveLength(5);
+  });
+
+  it('lists the dgroup leader and current GLC session', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        ...approvedRow,
+        firstName: 'Mara',
+        lastName: 'Santos',
+        dgroupMeeting: {
+          id: 'meet1',
+          name: 'Youth',
+          days: ['friday'],
+          time: '19:00',
+          leader: { firstName: 'Ana', lastName: 'Cruz' },
+        },
+        dgroupInvitations: [],
+        glcProgress: { sessions: [{ sessionId: 's1' }] },
+      },
+    ]);
+    const curriculum = [
+      {
+        level: 1,
+        books: [
+          {
+            number: 1,
+            sessions: [
+              { id: 's1', number: 1 },
+              { id: 's2', number: 2 },
+            ],
+          },
+          {
+            number: 2,
+            sessions: [{ id: 's3', number: 1 }],
+          },
+        ],
+      },
+    ];
+
+    const [member] = await service({
+      member: { findMany },
+      glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
+    }).list({ status: 'approved' });
+
+    expect(member?.dgroupMeeting?.leader).toEqual({
+      firstName: 'Ana',
+      lastName: 'Cruz',
+    });
+    expect(member?.glc).toEqual({
+      completed: false,
+      level: 1,
+      book: 1,
+      session: 2,
+    });
+  });
+
+  it('returns a completed GLC summary when every session is attended', async () => {
+    const findUnique = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      dgroupMeeting: null,
+      dgroupInvitations: [],
+      glcProgress: { sessions: [{ sessionId: 's1' }, { sessionId: 's2' }] },
+    });
+    const curriculum = [
+      {
+        level: 1,
+        books: [
+          {
+            number: 1,
+            sessions: [
+              { id: 's1', number: 1 },
+              { id: 's2', number: 2 },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const member = await service({
+      member: { findUnique },
+      glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
+    }).get('m1');
+
+    expect(member.glc).toEqual({
+      completed: true,
+      level: 1,
+      book: 1,
+      session: 2,
+    });
+  });
+
+  it('returns no GLC summary when the member has not started', async () => {
+    const findUnique = vi.fn().mockResolvedValue({
+      ...approvedRow,
+      dgroupMeeting: null,
+      dgroupInvitations: [],
+      glcProgress: null,
+    });
+
+    const member = await service({
+      member: { findUnique },
+      glc: { findMany: vi.fn().mockResolvedValue([]) },
+    }).get('m1');
+
+    expect(member.glc).toBeNull();
   });
 
   it('returns not found when the member is missing', async () => {

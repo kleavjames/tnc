@@ -36,11 +36,25 @@ export function AssignDgroupDialog({
   open,
   onOpenChange,
   onAssign,
+  excludeMeetingId,
+  title = "Assign dgroup",
+  description,
+  confirmLabel = "Assign",
+  pendingLabel = "Assigning...",
+  successMessage,
+  icon,
 }: {
   member: { id: string; firstName: string; lastName: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAssign: (meeting: LeaderMeetingHit) => Promise<void>;
+  excludeMeetingId?: string;
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
+  pendingLabel?: string;
+  successMessage?: (meeting: LeaderMeetingHit) => string;
+  icon?: React.ReactNode;
 }) {
   const router = useRouter();
   const [joiningId, setJoiningId] = React.useState<string | null>(null);
@@ -53,55 +67,64 @@ export function AssignDgroupDialog({
     ((options: LeaderOption[]) => void) | null
   >(null);
 
-  const loadOptions = React.useCallback((inputValue: string) => {
-    if (searchTimer.current !== null) {
-      window.clearTimeout(searchTimer.current);
-      searchTimer.current = null;
-    }
-    pendingResolve.current?.([]);
-    pendingResolve.current = null;
-
-    const seq = requestSeq.current + 1;
-    requestSeq.current = seq;
-    const text = inputValue.trim();
-    if (!text) {
-      setError(null);
-      return Promise.resolve([]);
-    }
-
-    return new Promise<LeaderOption[]>((resolve) => {
-      pendingResolve.current = resolve;
-      searchTimer.current = window.setTimeout(() => {
+  const loadOptions = React.useCallback(
+    (inputValue: string) => {
+      if (searchTimer.current !== null) {
+        window.clearTimeout(searchTimer.current);
         searchTimer.current = null;
-        void fetchLeaderOptions(text)
-          .then((options) => {
-            if (requestSeq.current !== seq) {
+      }
+      pendingResolve.current?.([]);
+      pendingResolve.current = null;
+
+      const seq = requestSeq.current + 1;
+      requestSeq.current = seq;
+      const text = inputValue.trim();
+      if (!text) {
+        setError(null);
+        return Promise.resolve([]);
+      }
+
+      return new Promise<LeaderOption[]>((resolve) => {
+        pendingResolve.current = resolve;
+        searchTimer.current = window.setTimeout(() => {
+          searchTimer.current = null;
+          void fetchLeaderOptions(text)
+            .then((options) => {
+              if (requestSeq.current !== seq) {
+                resolve([]);
+                return;
+              }
+              setError(null);
+              resolve(
+                excludeMeetingId
+                  ? options.filter(
+                      (option) => option.value !== excludeMeetingId,
+                    )
+                  : options,
+              );
+            })
+            .catch((err: unknown) => {
+              if (requestSeq.current !== seq) {
+                resolve([]);
+                return;
+              }
+              setError(
+                err instanceof Error
+                  ? err.message
+                  : "Could not search dgroup leaders.",
+              );
               resolve([]);
-              return;
-            }
-            setError(null);
-            resolve(options);
-          })
-          .catch((err: unknown) => {
-            if (requestSeq.current !== seq) {
-              resolve([]);
-              return;
-            }
-            setError(
-              err instanceof Error
-                ? err.message
-                : "Could not search dgroup leaders.",
-            );
-            resolve([]);
-          })
-          .finally(() => {
-            if (pendingResolve.current === resolve) {
-              pendingResolve.current = null;
-            }
-          });
-      }, 300);
-    });
-  }, []);
+            })
+            .finally(() => {
+              if (pendingResolve.current === resolve) {
+                pendingResolve.current = null;
+              }
+            });
+        }, 300);
+      });
+    },
+    [excludeMeetingId],
+  );
 
   React.useEffect(() => {
     return () => {
@@ -133,7 +156,10 @@ export function AssignDgroupDialog({
     setError(null);
     try {
       await onAssign(meeting);
-      toast.success(`${memberName(member)} assigned to ${meeting.name}.`);
+      toast.success(
+        successMessage?.(meeting) ??
+          `${memberName(member)} assigned to ${meeting.name}.`,
+      );
       setSelected(null);
       onOpenChange(false);
       router.refresh();
@@ -150,10 +176,13 @@ export function AssignDgroupDialog({
     <Modal
       open={open}
       onOpenChange={handleOpenChange}
-      icon={<UserPlusIcon />}
-      title="Assign dgroup"
-      description={`Search a dgroup leader to assign ${memberName(member)}.`}
-      confirmLabel={joiningId ? "Assigning..." : "Assign"}
+      icon={icon ?? <UserPlusIcon />}
+      title={title}
+      description={
+        description ??
+        `Search a dgroup leader to assign ${memberName(member)}.`
+      }
+      confirmLabel={joiningId ? pendingLabel : confirmLabel}
       confirmVariant="default"
       pending={joiningId !== null}
       onConfirm={() => {
@@ -212,6 +241,7 @@ export function AssignDgroupDialog({
         <LeaderDirectoryDialog
           open={browseOpen}
           initialId={selected?.value ?? null}
+          excludeMeetingId={excludeMeetingId}
           onOpenChange={setBrowseOpen}
           onSelect={(meeting) => {
             setSelected(toLeaderOption(meeting));
@@ -226,11 +256,13 @@ export function AssignDgroupDialog({
 function LeaderDirectoryDialog({
   open,
   initialId,
+  excludeMeetingId,
   onOpenChange,
   onSelect,
 }: {
   open: boolean;
   initialId: string | null;
+  excludeMeetingId?: string;
   onOpenChange: (open: boolean) => void;
   onSelect: (meeting: LeaderMeetingHit) => void;
 }) {
@@ -270,17 +302,25 @@ function LeaderDirectoryDialog({
     return () => controller.abort();
   }, [open, initialId]);
 
+  const listed = React.useMemo(
+    () =>
+      excludeMeetingId
+        ? meetings.filter((item) => item.id !== excludeMeetingId)
+        : meetings,
+    [excludeMeetingId, meetings],
+  );
+
   const visible = React.useMemo(() => {
     const text = query.trim().toLowerCase();
     if (!text) {
-      return meetings;
+      return listed;
     }
-    return meetings.filter((meeting) =>
+    return listed.filter((meeting) =>
       leaderMeetingLabel(meeting).toLowerCase().includes(text),
     );
-  }, [meetings, query]);
+  }, [listed, query]);
 
-  const picked = meetings.find((meeting) => meeting.id === pickedId) ?? null;
+  const picked = listed.find((meeting) => meeting.id === pickedId) ?? null;
 
   return (
     <Modal
@@ -322,9 +362,9 @@ function LeaderDirectoryDialog({
             <p className="px-2 py-3 text-sm text-muted-foreground">
               Loading leaders...
             </p>
-          ) : error && meetings.length === 0 ? null : visible.length === 0 ? (
+          ) : error && listed.length === 0 ? null : visible.length === 0 ? (
             <p className="px-2 py-3 text-sm text-muted-foreground">
-              {meetings.length === 0
+              {listed.length === 0
                 ? "No dgroup leaders yet."
                 : "No dgroup leaders match this search."}
             </p>
@@ -360,6 +400,24 @@ function LeaderDirectoryDialog({
       </div>
     </Modal>
   );
+}
+
+export async function moveMemberToMeeting(
+  sourceMeetingId: string,
+  memberId: string,
+  targetMeetingId: string,
+): Promise<void> {
+  const response = await fetch(
+    `/api/dgroup/meetings/${encodeURIComponent(sourceMeetingId)}/members/${encodeURIComponent(memberId)}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ meetingId: targetMeetingId }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not change this dgroup."));
+  }
 }
 
 export async function assignMemberToMeeting(

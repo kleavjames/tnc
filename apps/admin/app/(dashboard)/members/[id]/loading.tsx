@@ -13,10 +13,6 @@ const MEETING_ROW_COUNT = 2;
 export default function MemberLoading() {
   return (
     <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
-      <div>
-        <Skeleton className="h-8 w-24" />
-      </div>
-
       <div className="flex max-w-5xl flex-col gap-10">
         <header className="flex items-center gap-4">
           <Skeleton className="size-14 shrink-0 rounded-full" />
