@@ -28,6 +28,7 @@ import {
 import { ChoiceGroup } from "@repo/ui/choice-group";
 import { cn } from "@repo/ui/lib/utils";
 import { memberName } from "@/lib/member-display";
+import { useListSearchQuery } from "@/lib/use-list-search-query";
 import type {
   GlcAttendance,
   GlcAttendanceBook,
@@ -63,7 +64,7 @@ export function GlcAttendanceView({
   const router = useRouter();
   const [levelId, setLevelId] = React.useState(ALL);
   const [branchId, setBranchId] = React.useState(ALL);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListSearchQuery();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState<PageSize>(25);
   const [overrides, setOverrides] = React.useState<

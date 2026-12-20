@@ -7,7 +7,6 @@ import {
 } from "@repo/ui/components/card";
 import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { ChevronRightIcon } from "lucide-react";
 
 const cardClass = "rounded-md bg-[color-mix(in_oklab,var(--background)_45%,white)]";
 
@@ -25,9 +24,6 @@ export default function EditArticleLoading() {
     <div className="flex flex-1 flex-col bg-card">
       <header className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="text-muted-foreground">Articles</span>
-          <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-          <span className="font-medium">Edit article</span>
           <Skeleton className="h-4 w-28" />
         </div>
         <div className="flex items-center gap-2">

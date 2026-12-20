@@ -16,7 +16,7 @@ const TABLE_COUNT = 2;
 
 export default function GLCLoading() {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 bg-background p-6 lg:p-8 h-full">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
@@ -170,13 +170,7 @@ function StatSkeleton({ label }: { label: string }) {
   );
 }
 
-function FilterSkeleton({
-  label,
-  pills,
-}: {
-  label: string;
-  pills: string[];
-}) {
+function FilterSkeleton({ label, pills }: { label: string; pills: string[] }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">

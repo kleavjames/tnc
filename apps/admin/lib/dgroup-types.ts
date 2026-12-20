@@ -32,6 +32,7 @@ export type DgroupAttendee = {
   firstName: string;
   lastName: string;
   membershipId: string | null;
+  isDgroupLeader: boolean;
 };
 
 export type DgroupPendingRequest = {

@@ -117,7 +117,7 @@ export function ContentsForm({
   }
 
   return (
-    <div className="flex w-full flex-col gap-6 p-6 lg:p-8">
+    <div className="flex w-full flex-col gap-6 p-6 lg:p-8 bg-background h-full">
       <div className="flex flex-col gap-2">
         <p className="text-sm font-semibold tracking-[0.22em] text-primary uppercase">
           Content

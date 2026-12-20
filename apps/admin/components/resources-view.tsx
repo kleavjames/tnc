@@ -28,11 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@repo/ui/components/input-group";
+import { Input } from "@repo/ui/components/input";
 import {
   Pagination,
   PaginationContent,
@@ -118,7 +114,11 @@ function ResourceCover({
       )}
     >
       {src ? (
-        <img src={src} alt="" className="absolute inset-0 size-full object-cover" />
+        <img
+          src={src}
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+        />
       ) : (
         <Image
           src="/tnc-logo-v2-transparent.png"
@@ -334,32 +334,13 @@ export function ResourcesView({ articles }: { articles: Article[] }) {
     setPage(1);
   }
 
-  return (
-    <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <InputGroup className="max-w-md rounded-md">
-          <InputGroupInput
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPage(1);
-            }}
-            placeholder="Search title or scripture..."
-          />
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-        </InputGroup>
-        <Button
-          size="lg"
-          nativeButton={false}
-          render={<Link href="/resources/new" />}
-        >
-          <PlusIcon data-icon="inline-start" />
-          New article
-        </Button>
-      </div>
+  function changeQuery(value: string) {
+    setQuery(value);
+    setPage(1);
+  }
 
+  return (
+    <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8 bg-background">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
@@ -367,25 +348,35 @@ export function ResourcesView({ articles }: { articles: Article[] }) {
           </p>
           <h1 className="text-3xl font-bold tracking-tight">Resources</h1>
         </div>
-        <ToggleGroup
-          variant="outline"
-          spacing={0}
-          value={[view]}
-          onValueChange={(value) => {
-            if (value[0]) {
-              setView(value[0] as ViewMode);
-            }
-          }}
-        >
-          <ToggleGroupItem value="list">
-            <ListIcon data-icon="inline-start" />
-            List
-          </ToggleGroupItem>
-          <ToggleGroupItem value="covers">
-            <LayoutGridIcon data-icon="inline-start" />
-            Covers
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="lg"
+            nativeButton={false}
+            render={<Link href="/resources/new" />}
+          >
+            <PlusIcon data-icon="inline-start" />
+            New article
+          </Button>
+          <ToggleGroup
+            variant="outline"
+            spacing={0}
+            value={[view]}
+            onValueChange={(value) => {
+              if (value[0]) {
+                setView(value[0] as ViewMode);
+              }
+            }}
+          >
+            <ToggleGroupItem value="list">
+              <ListIcon data-icon="inline-start" />
+              List
+            </ToggleGroupItem>
+            <ToggleGroupItem value="covers">
+              <LayoutGridIcon data-icon="inline-start" />
+              Covers
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -400,7 +391,7 @@ export function ResourcesView({ articles }: { articles: Article[] }) {
             {typeTabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
-                <Badge variant="tertiary" className="text-[0.625rem]">
+                <Badge variant="default" className="text-[0.625rem]">
                   {tab.count}
                 </Badge>
               </TabsTrigger>
@@ -458,16 +449,29 @@ export function ResourcesView({ articles }: { articles: Article[] }) {
         </div>
       </div>
 
-      {visibleArticles.length === 0 ? (
+      {articles.length === 0 ? (
         <p className="rounded-md border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-          {articles.length === 0
-            ? "No articles yet."
-            : "No articles match these filters."}
+          No articles yet.
         </p>
       ) : view === "list" ? (
-        <ResourcesTable articles={pageArticles} />
+        <ResourcesTable
+          articles={pageArticles}
+          query={query}
+          onQueryChange={changeQuery}
+        />
       ) : (
-        <ResourcesCoverGrid articles={pageArticles} />
+        <div className="flex flex-col gap-4">
+          <div className="rounded-md border bg-primary/15 p-2">
+            <ResourceSearch query={query} onQueryChange={changeQuery} />
+          </div>
+          {pageArticles.length === 0 ? (
+            <p className="rounded-md border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+              No articles match these filters.
+            </p>
+          ) : (
+            <ResourcesCoverGrid articles={pageArticles} />
+          )}
+        </div>
       )}
 
       {visibleArticles.length > 0 ? (
@@ -519,7 +523,9 @@ function ResourcesPagination({
           <PaginationPrevious
             href="#"
             aria-disabled={page === 1}
-            className={page === 1 ? "pointer-events-none opacity-50" : undefined}
+            className={
+              page === 1 ? "pointer-events-none opacity-50" : undefined
+            }
             onClick={(event) => {
               event.preventDefault();
               onPageChange(page - 1);
@@ -527,7 +533,9 @@ function ResourcesPagination({
           />
         </PaginationItem>
         {pageList(page, pageCount).map((item, index) => (
-          <PaginationItem key={item === "ellipsis" ? `ellipsis-${index}` : item}>
+          <PaginationItem
+            key={item === "ellipsis" ? `ellipsis-${index}` : item}
+          >
             {item === "ellipsis" ? (
               <PaginationEllipsis />
             ) : (
@@ -583,70 +591,117 @@ function pageList(page: number, pageCount: number): Array<number | "ellipsis"> {
   return items;
 }
 
-function ResourcesTable({ articles }: { articles: Article[] }) {
+const COLUMN_COUNT = 7;
+
+const headerClassName =
+  "border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase";
+
+const cellClassName = "border-b bg-card group-hover:bg-muted/50";
+
+function ResourceSearch({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+}) {
   return (
-    <div className="overflow-hidden rounded-md border">
-      <Table>
+    <div className="relative">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder="Search title or scripture..."
+        aria-label="Search articles"
+        className="bg-card pl-8"
+      />
+    </div>
+  );
+}
+
+function ResourcesTable({
+  articles,
+  query,
+  onQueryChange,
+}: {
+  articles: Article[];
+  query: string;
+  onQueryChange: (value: string) => void;
+}) {
+  return (
+    <div className="min-w-0 overflow-hidden rounded-md border bg-card">
+      <Table className="border-separate border-spacing-0">
         <TableHeader>
-          <TableRow>
-            <TableHead className="text-muted-foreground font-bold">
-              Title
-            </TableHead>
-            <TableHead className="text-muted-foreground font-bold">
-              Series
-            </TableHead>
-            <TableHead className="text-muted-foreground font-bold">
-              Type
-            </TableHead>
-            <TableHead className="text-muted-foreground font-bold">
-              Language
-            </TableHead>
-            <TableHead className="text-muted-foreground font-bold">
-              Status
-            </TableHead>
-            <TableHead className="text-muted-foreground font-bold">
-              Date uploaded
-            </TableHead>
-            <TableHead className="w-10">
-              <span className="sr-only">Actions</span>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              colSpan={COLUMN_COUNT}
+              className="h-auto border-b bg-primary/15 py-2"
+            >
+              <ResourceSearch query={query} onQueryChange={onQueryChange} />
             </TableHead>
           </TableRow>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={headerClassName}>Title</TableHead>
+            <TableHead className={headerClassName}>Series</TableHead>
+            <TableHead className={headerClassName}>Type</TableHead>
+            <TableHead className={headerClassName}>Language</TableHead>
+            <TableHead className={headerClassName}>Status</TableHead>
+            <TableHead className={headerClassName}>Date uploaded</TableHead>
+            <TableHead className={headerClassName}>Actions</TableHead>
+          </TableRow>
         </TableHeader>
-        <TableBody>
-          {articles.map((article) => (
-            <TableRow key={article.id}>
-              <TableCell>
-                <div className="flex items-center gap-3">
-                  <ResourceCover
-                    imageKey={article.imageKey}
-                    className="size-12 shrink-0"
-                  />
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate font-medium">
-                      {article.title}
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {article.verse}
-                    </span>
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell>{article.series ?? "No series"}</TableCell>
-              <TableCell>
-                <TypeBadge type={article.type} />
-              </TableCell>
-              <TableCell>
-                <div className="flex flex-wrap gap-1">
-                  <LanguageBadges article={article} />
-                </div>
-              </TableCell>
-              <TableCell>{STATUS_LABELS[article.articleStatus]}</TableCell>
-              <TableCell>{formatUploaded(article.uploadedAt)}</TableCell>
-              <TableCell>
-                <ResourceActions article={article} />
+        <TableBody className="[&_tr:last-child_td]:border-b-0">
+          {articles.length === 0 ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell
+                colSpan={COLUMN_COUNT}
+                className="bg-card py-8 text-center text-sm text-muted-foreground"
+              >
+                No articles match these filters.
               </TableCell>
             </TableRow>
-          ))}
+          ) : (
+            articles.map((article) => (
+              <TableRow key={article.id} className="group hover:bg-transparent">
+                <TableCell className={cn(cellClassName, "whitespace-normal")}>
+                  <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                    <ResourceCover
+                      imageKey={article.imageKey}
+                      className="size-12 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {article.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {article.verse}
+                      </span>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell className={cellClassName}>
+                  {article.series ?? "No series"}
+                </TableCell>
+                <TableCell className={cellClassName}>
+                  <TypeBadge type={article.type} />
+                </TableCell>
+                <TableCell className={cellClassName}>
+                  <div className="flex flex-wrap gap-1">
+                    <LanguageBadges article={article} />
+                  </div>
+                </TableCell>
+                <TableCell className={cellClassName}>
+                  {STATUS_LABELS[article.articleStatus]}
+                </TableCell>
+                <TableCell className={cellClassName}>
+                  {formatUploaded(article.uploadedAt)}
+                </TableCell>
+                <TableCell className={cellClassName}>
+                  <ResourceActions article={article} />
+                </TableCell>
+              </TableRow>
+            ))
+          )}
         </TableBody>
       </Table>
     </div>

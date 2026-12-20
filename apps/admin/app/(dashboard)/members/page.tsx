@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { MembersView } from "../../../components/members-view";
 import { listChurchBranches } from "../../../lib/church-branches";
 import { listMembers } from "../../../lib/members";
@@ -14,10 +15,12 @@ export default async function MembersPage() {
     listChurchBranches(),
   ]);
   return (
-    <MembersView
-      members={members}
-      pendingCount={pendingMembers.length}
-      churchBranches={churchBranches}
-    />
+    <Suspense>
+      <MembersView
+        members={members}
+        pendingCount={pendingMembers.length}
+        churchBranches={churchBranches}
+      />
+    </Suspense>
   );
 }

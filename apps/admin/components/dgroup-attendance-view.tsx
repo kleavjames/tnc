@@ -39,6 +39,7 @@ import {
 } from "@/lib/dgroup-weeks";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
+import { useListSearchQuery } from "@/lib/use-list-search-query";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
@@ -66,7 +67,7 @@ export function DgroupAttendanceView({
   const years = yearsThrough(currentYear);
   const topRef = React.useRef<HTMLDivElement>(null);
   const [year, setYear] = React.useState(defaultYear(currentYear));
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListSearchQuery();
   const [branchId, setBranchId] = React.useState(ALL_BRANCHES);
   const [page, setPage] = React.useState(1);
   const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
@@ -176,10 +177,7 @@ export function DgroupAttendanceView({
                   id="dgroup-branch"
                   label="Branch"
                   value={selectedBranch}
-                  options={[
-                    { value: ALL_BRANCHES, label: "All" },
-                    ...branches,
-                  ]}
+                  options={[{ value: ALL_BRANCHES, label: "All" }, ...branches]}
                   onChange={(value) => {
                     setBranchId(value);
                     setPage(1);
@@ -402,11 +400,7 @@ function DgroupTable({
   }
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold tracking-tight">{roster.name}</h2>
-        <p className="text-sm text-muted-foreground">{scheduleLabel(roster)}</p>
-      </div>
+    <section>
       <div className="overflow-hidden rounded-md border bg-card">
         <Table className="border-separate border-spacing-0">
           <TableHeader>
@@ -418,9 +412,14 @@ function DgroupTable({
                 )}
                 className="sticky left-0 z-30 border-r border-b border-foreground bg-foreground text-background"
               >
-                <span className="text-xs font-bold tracking-[0.16em] uppercase">
-                  {year}
-                </span>
+                <div className="flex min-w-0 flex-col gap-0.5 p-2 whitespace-normal">
+                  <span className="truncate text-lg font-semibold tracking-tight">
+                    {roster.name}
+                  </span>
+                  <span className="text-[11px] font-medium tracking-normal text-background/80 normal-case">
+                    {meetingHeaderMeta(roster, year)}
+                  </span>
+                </div>
               </TableHead>
               {months.map((month) => (
                 <TableHead
@@ -762,6 +761,7 @@ function parseResults(value: unknown): DgroupAttendee[] {
         lastName: record.lastName,
         membershipId:
           typeof record.membershipId === "string" ? record.membershipId : null,
+        isDgroupLeader: record.isDgroupLeader === true,
       },
     ];
   });
@@ -789,11 +789,11 @@ function checkKey(meetingId: string, personId: string, weekId: string): string {
   return `${meetingId}:${personId}:${weekId}`;
 }
 
-function scheduleLabel(roster: DgroupRoster): string {
+function meetingHeaderMeta(roster: DgroupRoster, year: number): string {
   return [
     roster.days.map(labelize).join(", "),
     formatTime(roster.time),
-    memberName(roster.leader),
+    String(year),
   ]
     .filter(Boolean)
     .join(" · ");
