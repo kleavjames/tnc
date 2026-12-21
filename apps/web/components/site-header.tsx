@@ -27,11 +27,18 @@ import { PlanVisitButton } from "./plan-visit-modal";
 type NavItem = {
   href: string;
   label: string;
+  external?: boolean;
 };
 
-const navItems: NavItem[] = [{ href: "/resources", label: "Resources" }];
+const navItems: NavItem[] = [
+  { href: "https://bndc.tnc.org.ph", label: "BNDC", external: true },
+  { href: "/resources", label: "Resources" },
+];
 
 function itemActive(pathname: string, href: string) {
+  if (href.startsWith("http")) {
+    return false;
+  }
   if (href === "/resources") {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
@@ -87,7 +94,17 @@ export function SiteHeader() {
               {navItems.map((item) => (
                 <NavigationMenuItem key={item.href}>
                   <NavigationMenuLink
-                    render={<Link href={item.href} />}
+                    render={
+                      item.external ? (
+                        <a
+                          href={item.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      ) : (
+                        <Link href={item.href} />
+                      )
+                    }
                     active={itemActive(pathname, item.href)}
                     className={cn(navigationMenuTriggerStyle(), triggerClass)}
                   >
@@ -122,16 +139,27 @@ export function SiteHeader() {
             <nav className="flex flex-col gap-4 px-4" aria-label="Mobile">
               {navItems.map((item) => {
                 const active = itemActive(pathname, item.href);
+                const className = cn(
+                  "text-sm font-semibold tracking-[0.16em] uppercase",
+                  active ? "text-foreground" : "text-muted-foreground",
+                );
+
+                if (item.external) {
+                  return (
+                    <a
+                      key={item.href}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={className}
+                    >
+                      {item.label}
+                    </a>
+                  );
+                }
 
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      "text-sm font-semibold tracking-[0.16em] uppercase",
-                      active ? "text-foreground" : "text-muted-foreground",
-                    )}
-                  >
+                  <Link key={item.href} href={item.href} className={className}>
                     {item.label}
                   </Link>
                 );
