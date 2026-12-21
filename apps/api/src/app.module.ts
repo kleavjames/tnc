@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ArticlesModule } from './articles/articles.module.js';
+import { BndcModule } from './bndc/bndc.module.js';
 import { ChurchBranchesModule } from './church-branches/church-branches.module.js';
 import { ContentModule } from './content/content.module.js';
 import { GlcModule } from './glc/glc.module.js';
@@ -19,6 +20,7 @@ import { TelnyxModule } from './telnyx/telnyx.module.js';
     PrismaModule,
     AuthModule,
     ArticlesModule,
+    BndcModule,
     ChurchBranchesModule,
     ContentModule,
     GlcModule,

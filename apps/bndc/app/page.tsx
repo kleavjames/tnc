@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import { SiteNav } from "../components/site-nav";
+import { getBndcSlots } from "../lib/slots";
 
 const TOTAL_SLOTS = 50;
-const SLOTS_REMAINING = 50;
 
 function getSlotState(remainingInput: number, totalInput: number) {
   const total = Math.max(1, totalInput);
@@ -36,19 +37,16 @@ const speakers = [
 ] as const;
 
 export default function Home() {
-  const slots = getSlotState(SLOTS_REMAINING, TOTAL_SLOTS);
-
   return (
     <div className="min-h-screen bg-[#EAE7E2] text-[#161A26]">
       <header className="sticky top-0 z-10 border-b border-[rgba(22,26,38,0.12)] bg-[rgba(234,231,226,0.94)] backdrop-blur-[8px]">
-        <div className="bg-[#161A26] px-4 py-2.5 text-center text-sm font-semibold tracking-[0.03em] text-[#EAE7E2]">
-          <span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#F2A72C] align-[1px]" />
-          <strong className="text-[15px] text-[#F2A72C]">
-            {slots.stripLabel}
-          </strong>
-          {" · "}
-          {slots.stripNote}
-        </div>
+        <Suspense
+          fallback={
+            <SlotStrip remaining={TOTAL_SLOTS} total={TOTAL_SLOTS} />
+          }
+        >
+          <LiveSlotStrip />
+        </Suspense>
         <nav className="relative mx-auto flex max-w-310 items-center justify-between gap-4 px-8 py-4">
           <a
             href="#top"
@@ -253,25 +251,13 @@ export default function Home() {
             </div>
             <div className="flex min-w-0 flex-[999_1_380px] flex-col gap-6">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2.5 rounded-[14px] border border-[rgba(242,167,44,0.45)] bg-[rgba(242,167,44,0.12)] px-[18px] py-4">
-                  <div className="flex items-baseline gap-3">
-                    <span className="font-display text-[44px] leading-none text-[#F2A72C]">
-                      {slots.remaining}
-                    </span>
-                    <span className="text-[15px] font-extrabold tracking-[0.08em] uppercase">
-                      {slots.unitLabel}
-                    </span>
-                    <span className="ml-auto text-[13px] text-[#B9BBC2]">
-                      of {slots.total}
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-[rgba(234,231,226,0.15)]">
-                    <div
-                      className="h-full rounded-full bg-[#F2A72C]"
-                      style={{ width: slots.barWidth }}
-                    />
-                  </div>
-                </div>
+                <Suspense
+                  fallback={
+                    <PaymentSlots remaining={TOTAL_SLOTS} total={TOTAL_SLOTS} />
+                  }
+                >
+                  <LivePaymentSlots />
+                </Suspense>
                 <h2 className="m-0 pt-2 font-display text-[52px] leading-none font-normal uppercase">
                   Send your payment
                 </h2>
@@ -314,6 +300,59 @@ export default function Home() {
         </span>
         <span>Questions? [CONTACT EMAIL OR PAGE]</span>
       </footer>
+    </div>
+  );
+}
+
+async function LiveSlotStrip() {
+  const slots = await getBndcSlots();
+  return <SlotStrip remaining={slots.remaining} total={slots.total} />;
+}
+
+function SlotStrip({ remaining, total }: { remaining: number; total: number }) {
+  const slots = getSlotState(remaining, total);
+  return (
+    <div className="bg-[#161A26] px-4 py-2.5 text-center text-sm font-semibold tracking-[0.03em] text-[#EAE7E2]">
+      <span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#F2A72C] align-[1px]" />
+      <strong className="text-[15px] text-[#F2A72C]">{slots.stripLabel}</strong>
+      {" · "}
+      {slots.stripNote}
+    </div>
+  );
+}
+
+async function LivePaymentSlots() {
+  const slots = await getBndcSlots();
+  return <PaymentSlots remaining={slots.remaining} total={slots.total} />;
+}
+
+function PaymentSlots({
+  remaining,
+  total,
+}: {
+  remaining: number;
+  total: number;
+}) {
+  const slots = getSlotState(remaining, total);
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[14px] border border-[rgba(242,167,44,0.45)] bg-[rgba(242,167,44,0.12)] px-[18px] py-4">
+      <div className="flex items-baseline gap-3">
+        <span className="font-display text-[44px] leading-none text-[#F2A72C]">
+          {slots.remaining}
+        </span>
+        <span className="text-[15px] font-extrabold tracking-[0.08em] uppercase">
+          {slots.unitLabel}
+        </span>
+        <span className="ml-auto text-[13px] text-[#B9BBC2]">
+          of {slots.total}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-[rgba(234,231,226,0.15)]">
+        <div
+          className="h-full rounded-full bg-[#F2A72C]"
+          style={{ width: slots.barWidth }}
+        />
+      </div>
     </div>
   );
 }

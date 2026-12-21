@@ -17,6 +17,7 @@ const SIDEBAR_ROOTS = new Set([
   "/members",
   "/glc",
   "/dgroups",
+  "/bndc",
   "/settings",
   "/media",
 ]);
@@ -32,6 +33,7 @@ const STATIC_LABELS: Record<string, string> = {
   "/members/pending": "Pending registrations",
   "/glc": "GLC",
   "/dgroups": "DGroups",
+  "/bndc": "BNDC",
   "/settings": "Settings",
   "/media": "Media library",
 };
