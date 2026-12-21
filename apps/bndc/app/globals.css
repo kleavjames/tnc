@@ -23,7 +23,7 @@ section[id] {
 
 @media (max-width: 640px) {
   section[id] {
-    scroll-margin-top: 16rem;
+    scroll-margin-top: 9rem;
   }
 }
 

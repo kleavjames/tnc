@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { SiteNav } from "../components/site-nav";
 
 const TOTAL_SLOTS = 50;
 const SLOTS_REMAINING = 50;
@@ -48,7 +49,7 @@ export default function Home() {
           {" · "}
           {slots.stripNote}
         </div>
-        <nav className="mx-auto flex max-w-310 flex-wrap items-center justify-between gap-4 px-8 py-4">
+        <nav className="relative mx-auto flex max-w-310 items-center justify-between gap-4 px-8 py-4">
           <a
             href="#top"
             className="flex items-baseline gap-2.5 text-[#161A26] no-underline"
@@ -60,23 +61,7 @@ export default function Home() {
               Made New
             </span>
           </a>
-          <div className="flex flex-wrap items-center gap-7 text-sm font-semibold">
-            <a href="#trailer" className="no-underline">
-              Trailer
-            </a>
-            <a href="#details" className="no-underline">
-              Details
-            </a>
-            <a href="#speakers" className="no-underline">
-              Speakers
-            </a>
-            <a
-              href="#pay"
-              className="btn-primary inline-flex min-h-11 items-center rounded-full bg-[#E8402A] px-5 py-3 text-white no-underline"
-            >
-              Secure a slot
-            </a>
-          </div>
+          <SiteNav />
         </nav>
       </header>
 
