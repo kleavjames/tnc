@@ -114,10 +114,12 @@ export function CreateMemberDialog({
   open,
   onOpenChange,
   branches,
+  onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   branches: ChurchBranch[];
+  onCreated?: (memberId: string) => void | Promise<void>;
 }) {
   const router = useRouter();
   const [values, setValues] = React.useState<FormValues>(emptyForm);
@@ -240,12 +242,22 @@ export function CreateMemberDialog({
       if (!response.ok) {
         throw new Error(await readError(response));
       }
+      const created: unknown = await response.json();
+      const memberId =
+        created &&
+        typeof created === "object" &&
+        typeof (created as { id?: unknown }).id === "string"
+          ? (created as { id: string }).id
+          : null;
       toast.success("Member created.");
       setValues(emptyForm());
       setMeeting(null);
       setErrors({});
       onOpenChange(false);
       router.refresh();
+      if (memberId && onCreated) {
+        await onCreated(memberId);
+      }
     } catch (err) {
       setSubmitError(
         err instanceof Error ? err.message : "Could not create this member.",

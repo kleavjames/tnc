@@ -12,6 +12,7 @@ import {
   UserIcon,
   LibraryBigIcon,
   UserGroupIcon,
+  TicketIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import {
@@ -53,6 +54,7 @@ const contentItems = [
   { title: "Members", href: "/members", icon: UserIcon },
   { title: "GLC", href: "/glc", icon: LibraryBigIcon },
   { title: "DGroups", href: "/dgroups", icon: UserGroupIcon },
+  { title: "BNDC", href: "/bndc", icon: TicketIcon },
   // { title: "Media library", href: "/media", icon: FolderIcon },
 ] as const;
 
