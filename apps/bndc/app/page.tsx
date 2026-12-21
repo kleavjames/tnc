@@ -24,7 +24,7 @@ function getSlotState(remainingInput: number, totalInput: number) {
       ? "Registration is closed"
       : low
         ? "Almost full — secure yours now"
-        : "Secure yours by sending your payment",
+        : "Payment confirms your registration",
   };
 }
 
@@ -110,12 +110,12 @@ export default function Home() {
               >
                 Secure your slot
               </a>
-              <a
+              {/* <a
                 href="#pay"
                 className="btn-ghost inline-flex min-h-13 items-center rounded-full border-2 border-[#161A26] bg-transparent px-7 py-4 text-base font-bold text-[#161A26] no-underline"
               >
                 Send payment
-              </a>
+              </a> */}
             </div>
           </div>
           <div className="relative aspect-[7/10] w-full max-w-130 min-w-0 flex-[1_1_440px] overflow-hidden rounded-[20px] shadow-[0_24px_60px_rgba(22,26,38,0.22)]">
@@ -197,24 +197,10 @@ export default function Home() {
                 Venue
               </p>
               <p className="m-0 font-display text-[34px] leading-[1.1]">
-                [VENUE NAME]
+                Tentative
               </p>
               <p className="m-0 text-[15px] text-[#5A5D66]">
-                [Address, Davao City]
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 py-7 pr-6">
-              <p className="m-0 text-xs font-bold tracking-[0.16em] text-[#C7311E] uppercase">
-                Slots remaining
-              </p>
-              <p
-                className="m-0 font-display text-[34px] leading-[1.1]"
-                style={{ color: slots.countColor }}
-              >
-                {slots.remaining} left
-              </p>
-              <p className="m-0 text-[15px] text-[#5A5D66]">
-                Out of {slots.total} slots
+                Details to follow · Davao City
               </p>
             </div>
           </div>
@@ -301,12 +287,11 @@ export default function Home() {
                     />
                   </div>
                 </div>
-                <h2 className="m-0 font-display text-[52px] leading-none font-normal uppercase">
+                <h2 className="m-0 pt-2 font-display text-[52px] leading-none font-normal uppercase">
                   Send your payment
                 </h2>
                 <p className="m-0 text-base leading-[1.6] text-[#B9BBC2]">
-                  Your slot is confirmed once your payment is received. The
-                  count above goes down with each confirmed payment.
+                  Your slot is confirmed once your payment is received.
                 </p>
               </div>
               <div className="flex items-center justify-between gap-4 border-y border-[rgba(234,231,226,0.2)] py-5">
@@ -325,10 +310,10 @@ export default function Home() {
                   <li>Scan the Gcash QR code and pay ₱1,000</li>
                   <li>
                     Send your full name and the reference # or screenshot of
-                    payment to Pamela Pearl Olmedo
+                    payment to Pamela Pearl Olmedo via chat or text.
                   </li>
                   <li>
-                    Then wait for the confirmation from Pamela Pearl Olmedo
+                    Then wait for the confirmation from Pamela via chat or text.
                   </li>
                 </ol>
               </div>
