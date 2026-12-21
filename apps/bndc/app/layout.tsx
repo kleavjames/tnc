@@ -23,6 +23,7 @@ const yellowtail = Yellowtail({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://bndc.tnc.org.ph"),
   title: "BNDC 2027 — Made New",
   description:
     "Beyond the Numbers Discipleship Conference 2027. A one-day gathering for disciples and disciple-makers on what it means to be shaped by the Potter.",
