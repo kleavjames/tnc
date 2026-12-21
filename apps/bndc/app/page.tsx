@@ -42,9 +42,7 @@ export default function Home() {
     <div className="min-h-screen bg-[#EAE7E2] text-[#161A26]">
       <header className="sticky top-0 z-10 border-b border-[rgba(22,26,38,0.12)] bg-[rgba(234,231,226,0.94)] backdrop-blur-[8px]">
         <Suspense
-          fallback={
-            <SlotStrip remaining={TOTAL_SLOTS} total={TOTAL_SLOTS} />
-          }
+          fallback={<SlotStrip remaining={TOTAL_SLOTS} total={TOTAL_SLOTS} />}
         >
           <LiveSlotStrip />
         </Suspense>
@@ -295,7 +293,6 @@ export default function Home() {
           <strong className="text-[#161A26]">Beyond the Numbers</strong>{" "}
           Discipleship Conference 2027
         </span>
-        <span>Questions? [CONTACT EMAIL OR PAGE]</span>
       </footer>
     </div>
   );
