@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Image from "next/image";
+import { Countdown } from "../components/countdown";
 import { SiteNav } from "../components/site-nav";
 import { getBndcSlots } from "../lib/slots";
 
@@ -81,11 +82,7 @@ export default function Home() {
             <p className="mb-0 mt-[-1.5] origin-left -rotate-1 font-script text-[44px] leading-none text-[#E8402A]">
               Becoming like Christ
             </p>
-            <div className="flex flex-wrap gap-x-8 gap-y-3 text-base font-semibold">
-              <span>February 27, 2027 · Saturday</span>
-              <span>10AM – 5PM</span>
-              <span>Registration ₱1,000</span>
-            </div>
+            <Countdown />
             <div className="flex flex-wrap gap-3.5 pt-4">
               <a
                 href="#pay"
