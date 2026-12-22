@@ -79,12 +79,21 @@ function weekRange(date: string): { start: Date; end: Date } {
   };
 }
 
+/** Member filter for a branch scope. `undefined` matches every branch. */
+function inBranch(scope: string | undefined): Prisma.MemberWhereInput {
+  return scope ? { branchId: scope } : {};
+}
+
 /** Approved people who attend nothing and have no pending invite. */
-function availableWhere(search?: string): Prisma.MemberWhereInput {
+function availableWhere(
+  search?: string,
+  scope?: string,
+): Prisma.MemberWhereInput {
   const where: Prisma.MemberWhereInput = {
     status: 'approved',
     dgroupMeetingId: null,
     dgroupInvitations: { none: { status: 'pending' } },
+    ...inBranch(scope),
   };
   if (!search) {
     return where;
@@ -106,13 +115,13 @@ function availableWhere(search?: string): Prisma.MemberWhereInput {
 export class DgroupService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createMeeting(body: unknown) {
+  async createMeeting(scope: string | undefined, body: unknown) {
     const data = parseMeetingCreate(body);
     const leader = await this.prisma.member.findUnique({
       where: { id: data.leaderId },
       select: { id: true },
     });
-    if (!leader) {
+    if (!leader || !(await this.inScope(leader.id, scope))) {
       throw new NotFoundException('Member not found');
     }
     return this.prisma.$transaction(async (tx) => {
@@ -133,9 +142,13 @@ export class DgroupService {
     });
   }
 
-  async updateMeeting(meetingId: string, body: unknown) {
+  async updateMeeting(
+    scope: string | undefined,
+    meetingId: string,
+    body: unknown,
+  ) {
     const data = parseMeetingUpdate(body);
-    await this.requireMeeting(meetingId);
+    await this.requireMeeting(meetingId, scope);
     return this.prisma.dgroupMeeting.update({
       where: { id: meetingId },
       data: {
@@ -148,8 +161,9 @@ export class DgroupService {
     });
   }
 
-  async listRosters() {
+  async listRosters(scope?: string) {
     const meetings = await this.prisma.dgroupMeeting.findMany({
+      where: scope ? { leader: { branchId: scope } } : undefined,
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
       select: {
         id: true,
@@ -193,14 +207,18 @@ export class DgroupService {
     });
   }
 
-  async setAttendance(meetingId: string, body: unknown) {
+  async setAttendance(
+    scope: string | undefined,
+    meetingId: string,
+    body: unknown,
+  ) {
     const { memberId, date, attended } = parseAttendance(body);
     const { start, end } = weekRange(date);
     const meeting = await this.prisma.dgroupMeeting.findUnique({
       where: { id: meetingId },
       select: { id: true, leaderId: true },
     });
-    if (!meeting) {
+    if (!meeting || !(await this.inScope(meeting.leaderId, scope))) {
       throw new NotFoundException('Meeting not found');
     }
     if (meeting.leaderId !== memberId) {
@@ -237,9 +255,12 @@ export class DgroupService {
   }
 
   /** The one meeting this person attends, with its leader and members. */
-  async attendedMeeting(memberId: unknown) {
+  async attendedMeeting(scope: string | undefined, memberId: unknown) {
     const id = parseLeaderId(memberId);
     if (!id) {
+      throw new NotFoundException('Member not found');
+    }
+    if (!(await this.inScope(id, scope))) {
       throw new NotFoundException('Member not found');
     }
     const member = await this.prisma.member.findUnique({
@@ -267,17 +288,19 @@ export class DgroupService {
     return member.dgroupMeeting;
   }
 
-  listMeetings(leaderId?: unknown) {
+  listMeetings(scope: string | undefined, leaderId?: unknown) {
     const leader = parseLeaderId(leaderId);
+    const branch = scope ? { leader: { branchId: scope } } : {};
     if (!leader) {
       return this.prisma.dgroupMeeting.findMany({
+        where: scope ? branch : undefined,
         orderBy: { name: 'asc' },
         select: { id: true, name: true, days: true, time: true },
       });
     }
 
     return this.prisma.dgroupMeeting.findMany({
-      where: { leaderId: leader },
+      where: { leaderId: leader, ...branch },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
@@ -302,12 +325,13 @@ export class DgroupService {
   }
 
   /** Every meeting led by an approved dgroup leader. Admin directory. */
-  listLeaderMeetings() {
+  listLeaderMeetings(scope?: string) {
     return this.prisma.dgroupMeeting.findMany({
       where: {
         leader: {
           isDgroupLeader: true,
           status: 'approved',
+          ...inBranch(scope),
         },
       },
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
@@ -336,16 +360,20 @@ export class DgroupService {
     });
   }
 
-  async availableMembers(search?: unknown, meetingId?: unknown) {
+  async availableMembers(
+    scope: string | undefined,
+    search?: unknown,
+    meetingId?: unknown,
+  ) {
     const text = parseSearch(search);
     if (!text) {
       return [];
     }
 
-    const where = availableWhere(text);
+    const where = availableWhere(text, scope);
     const id = typeof meetingId === 'string' ? meetingId.trim() : '';
     if (id) {
-      const meeting = await this.requireMeeting(id);
+      const meeting = await this.requireMeeting(id, scope);
       where.id = { not: meeting.leaderId };
     }
 
@@ -358,12 +386,16 @@ export class DgroupService {
   }
 
   /** Admin add. Sets the meeting immediately and does not create an invitation. */
-  async assign(meetingId: string, body: unknown) {
+  async assign(scope: string | undefined, meetingId: string, body: unknown) {
     const memberId = parseMemberId(body);
-    const meeting = await this.requireMeeting(meetingId);
-    const member = await this.requireAvailable(memberId, meeting.leaderId);
+    const meeting = await this.requireMeeting(meetingId, scope);
+    const member = await this.requireAvailable(
+      memberId,
+      meeting.leaderId,
+      scope,
+    );
     const updated = await this.prisma.member.updateMany({
-      where: { id: memberId, ...availableWhere() },
+      where: { id: memberId, ...availableWhere(undefined, scope) },
       data: { dgroupMeetingId: meetingId },
     });
     if (updated.count !== 1) {
@@ -380,12 +412,20 @@ export class DgroupService {
   }
 
   /** Moves an approved member from this meeting to another. Attendance history stays. */
-  async moveMember(meetingId: string, memberId: string, body: unknown) {
+  async moveMember(
+    scope: string | undefined,
+    meetingId: string,
+    memberId: string,
+    body: unknown,
+  ) {
     const targetId = parseMeetingId(body);
     if (targetId === meetingId) {
       throw new BadRequestException('Choose a different dgroup meeting.');
     }
-    const target = await this.requireMeeting(targetId);
+    if (scope) {
+      await this.requireMeeting(meetingId, scope);
+    }
+    const target = await this.requireMeeting(targetId, scope);
     if (target.leaderId === memberId) {
       throw new ConflictException(
         'The leader is already part of this meeting.',
@@ -406,8 +446,12 @@ export class DgroupService {
   }
 
   /** Admin remove. Clears the meeting assignment and does not delete the member. */
-  async unassign(meetingId: string, memberId: string) {
-    await this.requireMeeting(meetingId);
+  async unassign(
+    scope: string | undefined,
+    meetingId: string,
+    memberId: string,
+  ) {
+    await this.requireMeeting(meetingId, scope);
     const updated = await this.prisma.member.updateMany({
       where: { id: memberId, dgroupMeetingId: meetingId },
       data: { dgroupMeetingId: null },
@@ -419,8 +463,8 @@ export class DgroupService {
   }
 
   /** Deletes a meeting only when nobody is assigned to it. */
-  async deleteMeeting(meetingId: string) {
-    await this.requireMeeting(meetingId);
+  async deleteMeeting(scope: string | undefined, meetingId: string) {
+    await this.requireMeeting(meetingId, scope);
     const deleted = await this.prisma.dgroupMeeting.deleteMany({
       where: { id: meetingId, members: { none: {} } },
     });
@@ -433,9 +477,16 @@ export class DgroupService {
   }
 
   /** Pending registration asks to join. Approval later accepts and assigns. */
-  async requestPending(meetingId: string, body: unknown) {
+  async requestPending(
+    scope: string | undefined,
+    meetingId: string,
+    body: unknown,
+  ) {
     const memberId = parseMemberId(body);
-    const meeting = await this.requireLedMeeting(meetingId);
+    const meeting = await this.requireLedMeeting(meetingId, scope);
+    if (!(await this.inScope(memberId, scope))) {
+      throw new NotFoundException('Member not found');
+    }
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
       select: {
@@ -473,10 +524,10 @@ export class DgroupService {
     });
   }
 
-  async invite(meetingId: string, body: unknown) {
+  async invite(scope: string | undefined, meetingId: string, body: unknown) {
     const memberId = parseMemberId(body);
-    const meeting = await this.requireMeeting(meetingId);
-    await this.requireAvailable(memberId, meeting.leaderId);
+    const meeting = await this.requireMeeting(meetingId, scope);
+    await this.requireAvailable(memberId, meeting.leaderId, scope);
     try {
       return await this.prisma.dgroupInvitation.create({
         data: { meetingId, memberId, status: 'pending' },
@@ -497,9 +548,9 @@ export class DgroupService {
     }
   }
 
-  accept(invitationId: string) {
+  accept(scope: string | undefined, invitationId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const invitation = await this.requirePending(tx, invitationId);
+      const invitation = await this.requirePending(tx, invitationId, scope);
       const member = await tx.member.findUnique({
         where: { id: invitation.memberId },
         select: { dgroupMeetingId: true },
@@ -533,9 +584,9 @@ export class DgroupService {
     });
   }
 
-  reject(invitationId: string) {
+  reject(scope: string | undefined, invitationId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const invitation = await this.requirePending(tx, invitationId);
+      const invitation = await this.requirePending(tx, invitationId, scope);
       const updated = await tx.dgroupInvitation.updateMany({
         where: { id: invitationId, status: 'pending' },
         data: { status: 'rejected' },
@@ -547,7 +598,7 @@ export class DgroupService {
     });
   }
 
-  private async requireLedMeeting(meetingId: string) {
+  private async requireLedMeeting(meetingId: string, scope?: string) {
     const meeting = await this.prisma.dgroupMeeting.findUnique({
       where: { id: meetingId },
       select: {
@@ -558,25 +609,46 @@ export class DgroupService {
     if (
       !meeting ||
       !meeting.leader.isDgroupLeader ||
-      meeting.leader.status !== 'approved'
+      meeting.leader.status !== 'approved' ||
+      (scope && !(await this.meetingInScope(this.prisma, meeting.id, scope)))
     ) {
       throw new BadRequestException('This dgroup meeting cannot be joined.');
     }
     return meeting;
   }
 
-  private async requireMeeting(meetingId: string) {
+  /** 404 when the meeting is missing or its leader is outside `scope`. */
+  private async requireMeeting(meetingId: string, scope?: string) {
     const meeting = await this.prisma.dgroupMeeting.findUnique({
       where: { id: meetingId },
       select: { id: true, leaderId: true },
     });
-    if (!meeting) {
+    if (!meeting || !(await this.inScope(meeting.leaderId, scope))) {
       throw new NotFoundException('Dgroup meeting not found');
     }
     return meeting;
   }
 
-  private async requireAvailable(memberId: string, leaderId: string) {
+  /** Whether the member belongs to `scope`. Always true without a scope. */
+  private async inScope(memberId: string, scope?: string): Promise<boolean> {
+    if (!scope) {
+      return true;
+    }
+    const member = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: { branchId: true },
+    });
+    return member?.branchId === scope;
+  }
+
+  private async requireAvailable(
+    memberId: string,
+    leaderId: string,
+    scope?: string,
+  ) {
+    if (!(await this.inScope(memberId, scope))) {
+      throw new NotFoundException('Member not found');
+    }
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
       select: {
@@ -619,18 +691,34 @@ export class DgroupService {
   private async requirePending(
     tx: Prisma.TransactionClient,
     invitationId: string,
+    scope?: string,
   ) {
     const invitation = await tx.dgroupInvitation.findUnique({
       where: { id: invitationId },
       select: { id: true, meetingId: true, memberId: true, status: true },
     });
-    if (!invitation) {
+    if (
+      !invitation ||
+      (scope && !(await this.meetingInScope(tx, invitation.meetingId, scope)))
+    ) {
       throw new NotFoundException('Dgroup invitation not found');
     }
     if (invitation.status !== 'pending') {
       throw new ConflictException('This invitation is no longer pending.');
     }
     return invitation;
+  }
+
+  private async meetingInScope(
+    tx: Prisma.TransactionClient,
+    meetingId: string,
+    scope: string,
+  ): Promise<boolean> {
+    const meeting = await tx.dgroupMeeting.findUnique({
+      where: { id: meetingId },
+      select: { leader: { select: { branchId: true } } },
+    });
+    return meeting?.leader.branchId === scope;
   }
 }
 

@@ -25,11 +25,13 @@ import {
   AssignDgroupDialog,
   requestPendingDgroup,
 } from "./assign-dgroup-dialog";
+import { useCanWrite } from "./write-access";
 
 type Decision = "approve" | "reject";
 
 export function PendingMembersView({ members }: { members: Member[] }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [selected, setSelected] = React.useState<Member | null>(null);
   const [rejecting, setRejecting] = React.useState<Member | null>(null);
   const rejectTarget = React.useRef<Member | null>(null);
@@ -218,23 +220,25 @@ export function PendingMembersView({ members }: { members: Member[] }) {
                   </TableCell>
                   <TableCell>{formatMemberDate(member.createdAt)}</TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        size="sm"
-                        disabled={busy !== null}
-                        onClick={() => void decide(member, "approve")}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        disabled={busy !== null}
-                        onClick={() => askReject(member)}
-                      >
-                        Reject
-                      </Button>
-                    </div>
+                    {canWrite ? (
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          disabled={busy !== null}
+                          onClick={() => void decide(member, "approve")}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy !== null}
+                          onClick={() => askReject(member)}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ))}
@@ -258,20 +262,25 @@ export function PendingMembersView({ members }: { members: Member[] }) {
         confirmLabel={busy === "approve" ? "Approving..." : "Approve"}
         confirmVariant="default"
         pending={busy === "approve"}
+        confirmDisabled={!canWrite}
         onConfirm={() => {
           if (selected) {
             void decide(selected, "approve");
           }
         }}
-        secondaryAction={{
-          label: "Reject",
-          disabled: selected === null,
-          onClick: () => {
-            if (selected) {
-              askReject(selected);
-            }
-          },
-        }}
+        secondaryAction={
+          canWrite
+            ? {
+                label: "Reject",
+                disabled: selected === null,
+                onClick: () => {
+                  if (selected) {
+                    askReject(selected);
+                  }
+                },
+              }
+            : undefined
+        }
       >
         {selected ? (
           <MemberPreview
@@ -389,13 +398,22 @@ function DgroupRequest({
   onAssign: () => void;
   onClear: () => void;
 }) {
+  const canWrite = useCanWrite();
   if (member.dgroupRequest?.status === "pending") {
     return (
       <span className="inline-flex items-center gap-1.5">
         <span>{dgroupRequestLabel(member)}</span>
-        <RemoveDgroupButton disabled={disabled || clearing} onClick={onClear} />
+        {canWrite ? (
+          <RemoveDgroupButton
+            disabled={disabled || clearing}
+            onClick={onClear}
+          />
+        ) : null}
       </span>
     );
+  }
+  if (!canWrite) {
+    return "—";
   }
   return (
     <Button size="sm" variant="outline" disabled={disabled} onClick={onAssign}>

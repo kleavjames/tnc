@@ -18,6 +18,7 @@ import { cn } from "@repo/ui/lib/utils";
 import { memberName } from "@/lib/member-display";
 import type { GlcLevelProgress, GlcProgress } from "@/lib/glc-progress";
 import { toast } from "sonner";
+import { useCanWrite } from "./write-access";
 
 const MEMBER_COLUMN = "16rem";
 const PROGRESS_COLUMN = "8.5rem";
@@ -45,6 +46,7 @@ export function GlcMemberView({
   progress: GlcProgress | null;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [starting, setStarting] = React.useState(false);
   const [savingId, setSavingId] = React.useState<string | null>(null);
   const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
@@ -112,9 +114,15 @@ export function GlcMemberView({
             {error}
           </p>
         ) : null}
-        <Button type="button" disabled={starting} onClick={() => void start()}>
-          Start GLC
-        </Button>
+        {canWrite ? (
+          <Button
+            type="button"
+            disabled={starting}
+            onClick={() => void start()}
+          >
+            Start GLC
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -160,6 +168,7 @@ function LevelTable({
   savingId: string | null;
   onAttended: (sessionId: string, attended: boolean) => void;
 }) {
+  const canWrite = useCanWrite();
   const books = level.books.filter((book) => book.sessions.length > 0);
   const sessions = books.flatMap((book) => book.sessions);
   const attendedCount = sessions.filter(
@@ -200,7 +209,7 @@ function LevelTable({
               label: `S${session.number}`,
               title: session.title,
               checked: overrides[session.id] ?? session.attended,
-              disabled: savingId === session.id,
+              disabled: !canWrite || savingId === session.id,
               ariaLabel: `${session.title} attended`,
               onCheckedChange: (attended) => onAttended(session.id, attended),
             })),
@@ -318,7 +327,7 @@ function LevelTable({
                     <div className="flex justify-center">
                       <Checkbox
                         checked={attended}
-                        disabled={savingId === session.id}
+                        disabled={!canWrite || savingId === session.id}
                         aria-label={`${session.title} attended`}
                         onCheckedChange={(value) =>
                           onAttended(session.id, value === true)

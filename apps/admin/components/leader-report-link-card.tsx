@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@repo/ui/components/button";
 import { Card, CardContent } from "@repo/ui/components/card";
 import type { ReportLinkStatus } from "@/lib/reports";
+import { useCanWrite } from "./write-access";
 
 export function LeaderReportLinkCard({
   leaderId,
@@ -14,6 +15,7 @@ export function LeaderReportLinkCard({
   leaderId: string;
   initial: ReportLinkStatus;
 }) {
+  const canWrite = useCanWrite();
   const [status, setStatus] = React.useState(initial);
   const [url, setUrl] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<"generate" | "revoke" | null>(null);
@@ -112,34 +114,36 @@ export function LeaderReportLinkCard({
             {error}
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void generate()}
-          >
-            <LinkIcon />
-            {status.active ? "Generate new link" : "Generate link"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!url || busy !== null}
-            onClick={() => void copy()}
-          >
-            <CopyIcon />
-            Copy
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!status.active || busy !== null}
-            onClick={() => void revoke()}
-          >
-            <UnlinkIcon />
-            Revoke
-          </Button>
-        </div>
+        {canWrite ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void generate()}
+            >
+              <LinkIcon />
+              {status.active ? "Generate new link" : "Generate link"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!url || busy !== null}
+              onClick={() => void copy()}
+            >
+              <CopyIcon />
+              Copy
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!status.active || busy !== null}
+              onClick={() => void revoke()}
+            >
+              <UnlinkIcon />
+              Revoke
+            </Button>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

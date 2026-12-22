@@ -66,8 +66,9 @@ export type BndcSlots = {
 export class BndcService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(): Promise<BndcRegistrationView[]> {
+  async list(scope?: string): Promise<BndcRegistrationView[]> {
     const rows = await this.prisma.bndcRegistration.findMany({
+      where: scope ? { member: { branchId: scope } } : undefined,
       select: registrationSelect,
       orderBy: [
         { member: { lastName: 'asc' } },
@@ -77,27 +78,33 @@ export class BndcService {
     return rows.map(toRegistration);
   }
 
-  async availableMembers(search?: unknown): Promise<BndcAvailableMember[]> {
+  async availableMembers(
+    scope: string | undefined,
+    search?: unknown,
+  ): Promise<BndcAvailableMember[]> {
     const text = parseSearch(search);
     if (!text) {
       return [];
     }
 
     return this.prisma.member.findMany({
-      where: availableWhere(text),
+      where: { ...availableWhere(text), ...(scope ? { branchId: scope } : {}) },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       take: RESULT_LIMIT,
       select: availableSelect,
     });
   }
 
-  async confirm(body: unknown): Promise<BndcRegistrationView> {
+  async confirm(
+    scope: string | undefined,
+    body: unknown,
+  ): Promise<BndcRegistrationView> {
     const memberId = parseMemberId(body);
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, branchId: true },
     });
-    if (!member) {
+    if (!member || (scope && member.branchId !== scope)) {
       throw new NotFoundException('Member not found');
     }
     if (member.status !== 'approved') {
@@ -127,7 +134,19 @@ export class BndcService {
     }
   }
 
-  async remove(memberId: string): Promise<{ deleted: true }> {
+  async remove(
+    scope: string | undefined,
+    memberId: string,
+  ): Promise<{ deleted: true }> {
+    if (scope) {
+      const member = await this.prisma.member.findUnique({
+        where: { id: memberId },
+        select: { branchId: true },
+      });
+      if (member?.branchId !== scope) {
+        throw new NotFoundException('This member is not confirmed for BNDC');
+      }
+    }
     try {
       await this.prisma.bndcRegistration.delete({ where: { memberId } });
     } catch (error) {

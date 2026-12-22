@@ -30,6 +30,7 @@ import {
 } from "@/lib/member-display";
 import type { ChurchBranch } from "@/lib/church-branches";
 import type { Member } from "@/lib/members";
+import { useCanWrite } from "./write-access";
 
 const GENDERS = [
   { value: "male", label: "Male" },
@@ -69,8 +70,9 @@ export function MemberPersonalTab({
   startEditing?: boolean;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [member, setMember] = React.useState(initialMember);
-  const [editing, setEditing] = React.useState(startEditing);
+  const [editing, setEditing] = React.useState(startEditing && canWrite);
   const [draft, setDraft] = React.useState<Draft>(() =>
     draftFromMember(member),
   );
@@ -208,11 +210,11 @@ export function MemberPersonalTab({
               Save
             </Button>
           </div>
-        ) : (
+        ) : canWrite ? (
           <Button type="button" variant="outline" onClick={startEdit}>
             Edit information
           </Button>
-        )}
+        ) : null}
       </div>
 
       {error ? (

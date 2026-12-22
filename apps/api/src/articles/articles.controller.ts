@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { Permission, PermissionGuard } from '../auth/permission.guard.js';
 import { parseLanguageQuery } from './article.input.js';
 import { ArticlesService } from './articles.service.js';
 
@@ -41,49 +42,57 @@ export class ArticlesController {
   }
 
   @Get()
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   list() {
     return this.articles.list();
   }
 
   @Get(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   get(@Param('id') id: string) {
     return this.articles.get(id);
   }
 
   @Post()
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   create(@Body() body: unknown) {
     return this.articles.create(body);
   }
 
   @Post('publish')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   publishNew(@Body() body: unknown) {
     return this.articles.publishNew(body);
   }
 
   @Patch(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   update(@Param('id') id: string, @Body() body: unknown) {
     return this.articles.update(id, body);
   }
 
   @Post(':id/publish')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   publish(@Param('id') id: string, @Body() body: unknown) {
     return this.articles.publish(id, body);
   }
 
   @Post(':id/unpublish')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   unpublish(@Param('id') id: string, @Body() body: unknown) {
     return this.articles.unpublish(id, body);
   }
 
   @Delete(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   remove(@Param('id') id: string) {
     return this.articles.remove(id);
   }

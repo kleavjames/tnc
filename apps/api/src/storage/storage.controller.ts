@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { Permission, PermissionGuard } from '../auth/permission.guard.js';
 import { StorageService } from './storage.service.js';
 
 @Controller('storage')
@@ -15,7 +16,8 @@ export class StorageController {
   constructor(private readonly storage: StorageService) {}
 
   @Post('uploads')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('content')
   createUpload(
     @Body() body: { filename?: unknown; contentType?: unknown } | undefined,
   ) {

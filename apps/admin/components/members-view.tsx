@@ -51,7 +51,10 @@ import {
   AssignDgroupDialog,
   assignMemberToMeeting,
 } from "./assign-dgroup-dialog";
+import { CreateAccountDialog } from "./create-account-dialog";
 import { CreateMemberDialog } from "./create-member-dialog";
+import { useCanWrite } from "./write-access";
+import { type AccessRole, canManageAccounts } from "../lib/accounts";
 import type { ChurchBranch } from "../lib/church-branches";
 import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, memberName } from "../lib/member-display";
@@ -96,11 +99,14 @@ export function MembersView({
   members,
   pendingCount,
   churchBranches: directoryBranches,
+  viewerRole,
 }: {
   members: Member[];
   pendingCount: number;
   churchBranches: ChurchBranch[];
+  viewerRole: AccessRole;
 }) {
+  const canWrite = useCanWrite();
   const [query, setQuery] = useListSearchQuery();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [branchId, setBranchId] = React.useState(ALL);
@@ -149,15 +155,17 @@ export function MembersView({
           <h1 className="text-3xl font-bold tracking-tight">Members</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            size="lg"
-            className="shrink-0"
-            variant="outline"
-            onClick={() => setCreateOpen(true)}
-          >
-            Create member
-          </Button>
+          {canWrite ? (
+            <Button
+              type="button"
+              size="lg"
+              className="shrink-0"
+              variant="outline"
+              onClick={() => setCreateOpen(true)}
+            >
+              Create member
+            </Button>
+          ) : null}
           <Button
             size="lg"
             className="shrink-0"
@@ -172,11 +180,13 @@ export function MembersView({
         </div>
       </div>
 
-      <CreateMemberDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        branches={directoryBranches}
-      />
+      {canWrite ? (
+        <CreateMemberDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          branches={directoryBranches}
+        />
+      ) : null}
 
       {members.length > 0 ? (
         <Card>
@@ -313,6 +323,7 @@ export function MembersView({
                   <MemberRow
                     key={member.id}
                     member={member}
+                    viewerRole={viewerRole}
                     reportUrl={reportLinks[member.id]?.url ?? null}
                     reportLinkActive={
                       reportLinks[member.id]?.active ?? member.reportLinkActive
@@ -366,18 +377,22 @@ export function MembersView({
 
 function MemberRow({
   member,
+  viewerRole,
   reportUrl,
   reportLinkActive,
   onReportLinkChange,
 }: {
   member: Member;
+  viewerRole: AccessRole;
   reportUrl: string | null;
   reportLinkActive: boolean;
   onReportLinkChange: (next: { url: string | null; active: boolean }) => void;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [assignOpen, setAssignOpen] = React.useState(false);
-  const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
+  const canAssignDgroup =
+    canWrite && !member.isDgroupLeader && !member.dgroupMeeting;
 
   return (
     <TableRow
@@ -403,7 +418,7 @@ function MemberRow({
         </div>
       </TableCell>
       <TableCell className="min-w-40 border-b bg-card group-hover:bg-muted/50">
-        {dgroupStatus(member, () => setAssignOpen(true))}
+        {dgroupStatus(member, canWrite ? () => setAssignOpen(true) : null)}
       </TableCell>
       <TableCell
         className="min-w-52 border-b bg-card group-hover:bg-muted/50"
@@ -423,6 +438,7 @@ function MemberRow({
       >
         <MemberActions
           member={member}
+          viewerRole={viewerRole}
           assignOpen={canAssignDgroup ? assignOpen : false}
           onAssignOpenChange={setAssignOpen}
           reportUrl={reportUrl}
@@ -436,6 +452,7 @@ function MemberRow({
 
 function MemberActions({
   member,
+  viewerRole,
   assignOpen,
   onAssignOpenChange,
   reportUrl,
@@ -443,6 +460,7 @@ function MemberActions({
   onReportLinkChange,
 }: {
   member: Member;
+  viewerRole: AccessRole;
   assignOpen: boolean;
   onAssignOpenChange: (open: boolean) => void;
   reportUrl: string | null;
@@ -450,6 +468,7 @@ function MemberActions({
   onReportLinkChange: (next: { url: string | null; active: boolean }) => void;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -460,7 +479,13 @@ function MemberActions({
   );
   const copyUrl = generatedUrl ?? reportUrl;
   const name = memberName(member);
-  const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
+  const canAssignDgroup =
+    canWrite && !member.isDgroupLeader && !member.dgroupMeeting;
+  const [accountOpen, setAccountOpen] = React.useState(false);
+  const accountMembershipId =
+    canWrite && canManageAccounts(viewerRole) && !member.account
+      ? member.membershipId
+      : null;
 
   function onOpenChange(open: boolean) {
     if (deleting) {
@@ -611,6 +636,16 @@ function MemberActions({
           onAssign={(meeting) => assignMemberToMeeting(member.id, meeting.id)}
         />
       ) : null}
+      {accountMembershipId ? (
+        <CreateAccountDialog
+          open={accountOpen}
+          onOpenChange={setAccountOpen}
+          memberId={member.id}
+          memberName={name}
+          membershipId={accountMembershipId}
+          viewerRole={viewerRole}
+        />
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
           <MoreHorizontalIcon />
@@ -618,11 +653,13 @@ function MemberActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              onClick={() => router.push(`/members/${member.id}?edit=1`)}
-            >
-              Edit
-            </DropdownMenuItem>
+            {canWrite ? (
+              <DropdownMenuItem
+                onClick={() => router.push(`/members/${member.id}?edit=1`)}
+              >
+                Edit
+              </DropdownMenuItem>
+            ) : null}
             {canAssignDgroup ? (
               <DropdownMenuItem onClick={() => onAssignOpenChange(true)}>
                 Assign dgroup
@@ -647,18 +684,20 @@ function MemberActions({
                 >
                   Open report
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={linkBusy !== null}
-                  onClick={() => void generateReportLink()}
-                >
-                  {reportLinkActive ? "Generate new link" : "Generate link"}
-                </DropdownMenuItem>
+                {canWrite ? (
+                  <DropdownMenuItem
+                    disabled={linkBusy !== null}
+                    onClick={() => void generateReportLink()}
+                  >
+                    {reportLinkActive ? "Generate new link" : "Generate link"}
+                  </DropdownMenuItem>
+                ) : null}
                 {copyUrl ? (
                   <DropdownMenuItem onClick={() => void copyReportLink()}>
                     Copy link
                   </DropdownMenuItem>
                 ) : null}
-                {reportLinkActive ? (
+                {canWrite && reportLinkActive ? (
                   <DropdownMenuItem
                     disabled={linkBusy !== null}
                     onClick={() => void revokeReportLink()}
@@ -668,13 +707,27 @@ function MemberActions({
                 ) : null}
               </>
             ) : null}
-            <Separator className="my-1" />
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setConfirmOpen(true)}
-            >
-              Delete
-            </DropdownMenuItem>
+
+            {accountMembershipId ? (
+              <>
+                <Separator className="my-1" />
+
+                <DropdownMenuItem onClick={() => setAccountOpen(true)}>
+                  Create account
+                </DropdownMenuItem>
+              </>
+            ) : null}
+            {canWrite ? (
+              <>
+                <Separator className="my-1" />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setConfirmOpen(true)}
+                >
+                  Delete
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -793,12 +846,18 @@ function FilterGroup<T extends string>({
   );
 }
 
-function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
+function dgroupStatus(
+  member: Member,
+  onAssign: (() => void) | null,
+): React.ReactNode {
   if (member.isDgroupLeader) {
     return memberName(member);
   }
   if (member.dgroupMeeting) {
     return memberName(member.dgroupMeeting.leader);
+  }
+  if (!onAssign) {
+    return "—";
   }
   return (
     <Button
@@ -816,6 +875,7 @@ function dgroupStatus(member: Member, onAssign: () => void): React.ReactNode {
 
 function GlcCell({ member }: { member: Member }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [starting, setStarting] = React.useState(false);
   const name = memberName(member);
@@ -855,6 +915,9 @@ function GlcCell({ member }: { member: Member }) {
   }
   if (member.glc) {
     return `GLC ${member.glc.level} · Book ${member.glc.book} · Session ${member.glc.session}`;
+  }
+  if (!canWrite) {
+    return "—";
   }
   return (
     <>

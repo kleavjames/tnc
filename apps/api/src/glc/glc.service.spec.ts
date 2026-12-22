@@ -47,7 +47,7 @@ describe('GlcService', () => {
         findMany: vi.fn().mockResolvedValue([{ id: 's1' }, { id: 's2' }]),
       },
       glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
-    }).start('m1');
+    }).start(undefined, 'm1');
 
     expect(create).toHaveBeenCalledWith({
       data: {
@@ -70,7 +70,7 @@ describe('GlcService', () => {
         ),
       },
       glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
-    }).start('m1');
+    }).start(undefined, 'm1');
 
     expect(create).not.toHaveBeenCalled();
     expect(result.attendedCount).toBe(1);
@@ -83,7 +83,7 @@ describe('GlcService', () => {
       service({
         member: { findUnique: vi.fn().mockResolvedValue(null) },
         glcProgress: { create },
-      }).start('missing'),
+      }).start(undefined, 'missing'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(create).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe('GlcService', () => {
     await expect(
       service({
         glcProgress: { findUnique: vi.fn().mockResolvedValue(null) },
-      }).getProgress('m1'),
+      }).getProgress(undefined, 'm1'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -110,7 +110,7 @@ describe('GlcService', () => {
       glcSession: { findUnique: vi.fn().mockResolvedValue({ id: 's1' }) },
       glcProgressSession: { upsert },
       glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
-    }).setAttended('m1', 's1', { attended: true });
+    }).setAttended(undefined, 'm1', 's1', { attended: true });
 
     expect(upsert).toHaveBeenCalledWith({
       where: { progressId_sessionId: { progressId: 'p1', sessionId: 's1' } },
@@ -124,7 +124,7 @@ describe('GlcService', () => {
     await expect(
       service({
         glcProgress: { findUnique: vi.fn().mockResolvedValue(null) },
-      }).setAttended('m1', 's1', { attended: true }),
+      }).setAttended(undefined, 'm1', 's1', { attended: true }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -135,7 +135,7 @@ describe('GlcService', () => {
         glcProgress: { findUnique: vi.fn().mockResolvedValue({ id: 'p1' }) },
         glcSession: { findUnique: vi.fn().mockResolvedValue(null) },
         glcProgressSession: { upsert },
-      }).setAttended('m1', 'missing', { attended: true }),
+      }).setAttended(undefined, 'm1', 'missing', { attended: true }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(upsert).not.toHaveBeenCalled();
   });
@@ -143,7 +143,7 @@ describe('GlcService', () => {
   it('deletes progress', async () => {
     const remove = vi.fn().mockResolvedValue({});
     await expect(
-      service({ glcProgress: { delete: remove } }).remove('m1'),
+      service({ glcProgress: { delete: remove } }).remove(undefined, 'm1'),
     ).resolves.toEqual({ deleted: true });
     expect(remove).toHaveBeenCalledWith({ where: { memberId: 'm1' } });
   });
@@ -154,7 +154,7 @@ describe('GlcService', () => {
         glcProgress: {
           delete: vi.fn().mockRejectedValue({ code: 'P2025' }),
         },
-      }).remove('m1'),
+      }).remove(undefined, 'm1'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 

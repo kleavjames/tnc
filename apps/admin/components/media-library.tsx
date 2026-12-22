@@ -18,8 +18,10 @@ import {
   uploadFile,
   type StoredObject,
 } from "../lib/storage";
+import { useCanWrite } from "./write-access";
 
 export function MediaLibrary() {
+  const canWrite = useCanWrite();
   const [objects, setObjects] = React.useState<StoredObject[]>([]);
   const [file, setFile] = React.useState<File | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -97,21 +99,23 @@ export function MediaLibrary() {
         </p>
       </div>
 
-      <form
-        onSubmit={onUpload}
-        className="flex flex-col gap-3 sm:flex-row sm:items-center"
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          aria-label="File to upload"
-          className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
-        <Button type="submit" disabled={!file || uploading}>
-          {uploading ? "Uploading..." : "Upload"}
-        </Button>
-      </form>
+      {canWrite ? (
+        <form
+          onSubmit={onUpload}
+          className="flex flex-col gap-3 sm:flex-row sm:items-center"
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            aria-label="File to upload"
+            className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          />
+          <Button type="submit" disabled={!file || uploading}>
+            {uploading ? "Uploading..." : "Upload"}
+          </Button>
+        </form>
+      ) : null}
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
@@ -151,14 +155,16 @@ export function MediaLibrary() {
                     >
                       Download
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void onDelete(object.key)}
-                    >
-                      Delete
-                    </Button>
+                    {canWrite ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void onDelete(object.key)}
+                      >
+                        Delete
+                      </Button>
+                    ) : null}
                   </div>
                 </TableCell>
               </TableRow>

@@ -52,6 +52,7 @@ import type {
 } from "@/lib/dgroup-types";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
+import { useCanWrite } from "./write-access";
 
 const WEEKDAYS = [
   { value: "sunday", label: "Sun" },
@@ -77,15 +78,18 @@ export function DgroupMeetingsPanel({
   meetings: LeaderDgroupMeeting[];
   attended: AttendedDgroupMeeting | null;
 }) {
+  const canWrite = useCanWrite();
   const [creating, setCreating] = React.useState(false);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <Button type="button" onClick={() => setCreating(true)}>
-          <PlusIcon />
-          Create Dgroup Meeting
-        </Button>
+        {canWrite ? (
+          <Button type="button" onClick={() => setCreating(true)}>
+            <PlusIcon />
+            Create Dgroup Meeting
+          </Button>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {meetings.length > 0 ? (
             <Button
@@ -96,7 +100,9 @@ export function DgroupMeetingsPanel({
               Open report
             </Button>
           ) : null}
-          {attended ? null : <JoinMeetingSearch memberId={leaderId} />}
+          {attended || !canWrite ? null : (
+            <JoinMeetingSearch memberId={leaderId} />
+          )}
         </div>
       </div>
 
@@ -118,11 +124,13 @@ export function DgroupMeetingsPanel({
         <AttendedMeetingTable meeting={attended} memberId={leaderId} />
       ) : null}
 
-      <CreateMeetingDialog
-        leaderId={leaderId}
-        open={creating}
-        onOpenChange={setCreating}
-      />
+      {canWrite ? (
+        <CreateMeetingDialog
+          leaderId={leaderId}
+          open={creating}
+          onOpenChange={setCreating}
+        />
+      ) : null}
     </div>
   );
 }
@@ -289,6 +297,7 @@ function AttendedMeetingTable({
   memberId: string;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [confirmLeave, setConfirmLeave] = React.useState(false);
   const [pendingLeave, setPendingLeave] = React.useState(false);
   const [leaveError, setLeaveError] = React.useState<string | null>(null);
@@ -369,20 +378,22 @@ function AttendedMeetingTable({
                         {schedule}
                       </span>
                     ) : null}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={pendingLeave}
-                      className="border-background/40 bg-transparent text-background hover:bg-background/15 hover:text-background"
-                      onClick={() => {
-                        setLeaveError(null);
-                        setConfirmLeave(true);
-                      }}
-                    >
-                      <UserMinusIcon />
-                      Leave
-                    </Button>
+                    {canWrite ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pendingLeave}
+                        className="border-background/40 bg-transparent text-background hover:bg-background/15 hover:text-background"
+                        onClick={() => {
+                          setLeaveError(null);
+                          setConfirmLeave(true);
+                        }}
+                      >
+                        <UserMinusIcon />
+                        Leave
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               </TableHead>
@@ -468,6 +479,7 @@ function AttendedMeetingTable({
 
 function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<DgroupAttendee[]>([]);
   const [searching, setSearching] = React.useState(false);
@@ -707,7 +719,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
     <section className="flex flex-col gap-3">
       <PendingRequests meeting={meeting} />
       <div className="relative overflow-hidden rounded-md border bg-card">
-        {results.length > 0 || showAddEmpty || error ? (
+        {canWrite && (results.length > 0 || showAddEmpty || error) ? (
           <div className="absolute top-[6.65rem] right-0 left-0 z-40 border-b bg-card px-3 py-2 shadow-sm">
             {error ? (
               <p className="text-sm text-destructive" role="alert">
@@ -762,26 +774,30 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
               >
                 <div className="flex flex-row items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
-                    <DeleteMeetingButton
-                      meetingName={meeting.name}
-                      disabled={hasMembers || busy}
-                      blocked={hasMembers}
-                      onDelete={() => {
-                        setDeleteError(null);
-                        setConfirmDelete(true);
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={busy}
-                      aria-label={`Edit ${meeting.name}`}
-                      className="text-background hover:bg-background/15 hover:text-background"
-                      onClick={() => setEditing(true)}
-                    >
-                      <PencilIcon />
-                    </Button>
+                    {canWrite ? (
+                      <>
+                        <DeleteMeetingButton
+                          meetingName={meeting.name}
+                          disabled={hasMembers || busy}
+                          blocked={hasMembers}
+                          onDelete={() => {
+                            setDeleteError(null);
+                            setConfirmDelete(true);
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={busy}
+                          aria-label={`Edit ${meeting.name}`}
+                          className="text-background hover:bg-background/15 hover:text-background"
+                          onClick={() => setEditing(true)}
+                        >
+                          <PencilIcon />
+                        </Button>
+                      </>
+                    ) : null}
                     <div className="min-w-0">
                       <span className="text-sm font-bold tracking-[0.16em] uppercase">
                         {meeting.name}
@@ -898,44 +914,52 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
                     style={lockedColumn(ACTIONS_COLUMN)}
                     className="bg-card text-right group-hover:bg-muted/50"
                   >
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button variant="ghost" size="icon" disabled={busy} />
-                        }
-                      >
-                        <MoreHorizontalIcon />
-                        <span className="sr-only">
-                          Open actions for {memberName(member)}
-                        </span>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-40">
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem onClick={() => setMoving(member)}>
-                            Change dgroup
-                          </DropdownMenuItem>
-                          {member.isDgroupLeader ? null : (
+                    {canWrite ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              disabled={busy}
+                            />
+                          }
+                        >
+                          <MoreHorizontalIcon />
+                          <span className="sr-only">
+                            Open actions for {memberName(member)}
+                          </span>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-40">
+                          <DropdownMenuGroup>
                             <DropdownMenuItem
+                              onClick={() => setMoving(member)}
+                            >
+                              Change dgroup
+                            </DropdownMenuItem>
+                            {member.isDgroupLeader ? null : (
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  setPromoteError(null);
+                                  setPromoting(member);
+                                }}
+                              >
+                                Promote to dgroup leader
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              variant="destructive"
                               onClick={() => {
-                                setPromoteError(null);
-                                setPromoting(member);
+                                setRemoveError(null);
+                                setRemoving(member);
                               }}
                             >
-                              Promote to dgroup leader
+                              Remove
                             </DropdownMenuItem>
-                          )}
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() => {
-                              setRemoveError(null);
-                              setRemoving(member);
-                            }}
-                          >
-                            Remove
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ))
@@ -1066,6 +1090,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
 
 function PendingRequests({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [rejecting, setRejecting] = React.useState<DgroupPendingRequest | null>(
@@ -1138,28 +1163,30 @@ function PendingRequests({ meeting }: { meeting: LeaderDgroupMeeting }) {
               className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
             >
               <span className="font-medium">{memberName(request.member)}</span>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busyId !== null}
-                  onClick={() => void approve(request)}
-                >
-                  Approve
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  disabled={busyId !== null}
-                  onClick={() => {
-                    setError(null);
-                    setRejecting(request);
-                  }}
-                >
-                  Reject
-                </Button>
-              </div>
+              {canWrite ? (
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busyId !== null}
+                    onClick={() => void approve(request)}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    disabled={busyId !== null}
+                    onClick={() => {
+                      setError(null);
+                      setRejecting(request);
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

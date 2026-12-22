@@ -33,7 +33,7 @@ export default async function DashboardLayout({
   return (
     <SidebarProvider>
       <SessionWatcher expiresAt={result.session.expiresAt} />
-      <AppSidebar />
+      <AppSidebar role={result.session.user.role} />
       <SidebarInset className="min-w-0 bg-card">
         <ServiceWorkerRegistration />
         <InstallPrompt />

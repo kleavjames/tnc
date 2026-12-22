@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountsModule } from './accounts/accounts.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ArticlesModule } from './articles/articles.module.js';
@@ -21,6 +22,7 @@ import { TelnyxModule } from './telnyx/telnyx.module.js';
   imports: [
     PrismaModule,
     AuthModule,
+    AccountsModule,
     ArticlesModule,
     BndcModule,
     ChurchBranchesModule,

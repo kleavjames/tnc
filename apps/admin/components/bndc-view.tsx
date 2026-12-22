@@ -22,6 +22,7 @@ import { BNDC_SLOT_TOTAL, type BndcRegistration } from "../lib/bndc-types";
 import type { ChurchBranch } from "../lib/church-branches";
 import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, formatMemberDate, memberName } from "../lib/member-display";
+import { useCanWrite } from "./write-access";
 
 type AvailableMember = {
   id: string;
@@ -38,6 +39,7 @@ export function BndcView({
   churchBranches: ChurchBranch[];
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<AvailableMember[]>([]);
   const [searching, setSearching] = React.useState(false);
@@ -180,79 +182,81 @@ export function BndcView({
         </div>
       </div>
 
-      <div className="relative w-full max-w-sm">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          disabled={addingId !== null}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search a member to add"
-          aria-label="Search a member to add"
-          className="bg-card pl-8"
-        />
-        {showPanel ? (
-          <div className="absolute top-full right-0 left-0 z-40 mt-1 rounded-md border bg-card p-2 shadow-sm">
-            {searchError ? (
-              <p className="px-2 py-1.5 text-sm text-destructive" role="alert">
-                {searchError}
-              </p>
-            ) : null}
-            {searching ? (
-              <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                Searching...
-              </p>
-            ) : null}
-            {results.length > 0 ? (
-              <ul className="flex flex-col">
-                {results.map((member) => (
-                  <li
-                    key={member.id}
-                    className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {memberName(member)}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {member.membershipId ?? "No membership ID"}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={full || addingId !== null}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() =>
-                        void confirmMember(member.id, memberName(member))
-                      }
-                    >
-                      {addingId === member.id ? "Adding..." : "Add"}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {showEmpty ? (
-              <div className="flex flex-col gap-2 px-2 py-1.5">
-                <p className="text-sm text-muted-foreground">
-                  No members match this search.
+      {canWrite ? (
+        <div className="relative w-full max-w-sm">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            disabled={addingId !== null}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search a member to add"
+            aria-label="Search a member to add"
+            className="bg-card pl-8"
+          />
+          {showPanel ? (
+            <div className="absolute top-full right-0 left-0 z-40 mt-1 rounded-md border bg-card p-2 shadow-sm">
+              {searchError ? (
+                <p className="px-2 py-1.5 text-sm text-destructive" role="alert">
+                  {searchError}
                 </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-start"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => setCreateOpen(true)}
-                >
-                  <UserPlusIcon />
-                  Create member
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+              ) : null}
+              {searching ? (
+                <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                  Searching...
+                </p>
+              ) : null}
+              {results.length > 0 ? (
+                <ul className="flex flex-col">
+                  {results.map((member) => (
+                    <li
+                      key={member.id}
+                      className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {memberName(member)}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {member.membershipId ?? "No membership ID"}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={full || addingId !== null}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() =>
+                          void confirmMember(member.id, memberName(member))
+                        }
+                      >
+                        {addingId === member.id ? "Adding..." : "Add"}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {showEmpty ? (
+                <div className="flex flex-col gap-2 px-2 py-1.5">
+                  <p className="text-sm text-muted-foreground">
+                    No members match this search.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setCreateOpen(true)}
+                  >
+                    <UserPlusIcon />
+                    Create member
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {full ? (
         <p className="text-sm text-muted-foreground">
@@ -326,9 +330,11 @@ export function BndcView({
                 <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Confirmed
                 </TableHead>
-                <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
-                  Actions
-                </TableHead>
+                {canWrite ? (
+                  <TableHead className="border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                    Actions
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody className="[&_tr:last-child_td]:border-b-0">
@@ -363,17 +369,19 @@ export function BndcView({
                   <TableCell className="border-b bg-card">
                     {formatMemberDate(registration.confirmedAt)}
                   </TableCell>
-                  <TableCell className="border-b bg-card">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove ${memberName(registration)}`}
-                      onClick={() => setRemoving(registration)}
-                    >
-                      <Trash2Icon />
-                    </Button>
-                  </TableCell>
+                  {canWrite ? (
+                    <TableCell className="border-b bg-card">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${memberName(registration)}`}
+                        onClick={() => setRemoving(registration)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>
