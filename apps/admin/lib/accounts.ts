@@ -5,7 +5,7 @@ export type AccessRole =
   | "admin"
   | "coordinator"
   | "finance"
-  | "manager"
+  | "editor"
   | "member";
 
 export const ACCESS_ROLES: { value: AccessRole; label: string }[] = [
@@ -13,9 +13,18 @@ export const ACCESS_ROLES: { value: AccessRole; label: string }[] = [
   { value: "admin", label: "Admin" },
   { value: "coordinator", label: "Coordinator" },
   { value: "finance", label: "Finance" },
-  { value: "manager", label: "Manager" },
+  { value: "editor", label: "Editor" },
   { value: "member", label: "Member" },
 ];
+
+export const ACCESS_ROLE_DESCRIPTIONS: Record<AccessRole, string> = {
+  superadmin: "All access",
+  admin: "All access within church branch",
+  editor: "Able to edit church contents and resources",
+  coordinator: "Access to reports such as Dgroups & GLC",
+  finance: "Access to financial page",
+  member: "Access to its own information, Group & GLC",
+};
 
 export type Account = {
   id: string;

@@ -35,7 +35,7 @@ enum AccessRole {
   admin
   coordinator
   finance
-  manager
+  editor
   /// Mobile app only. Cannot sign in to the admin portal.
   member
 }

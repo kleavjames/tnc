@@ -25,23 +25,23 @@ describe('can', () => {
     }
   });
 
-  it('limits coordinator to dgroups and glc, with a read-only dashboard', () => {
+  it('limits coordinator to members, dgroups and glc, with a read-only dashboard', () => {
+    expect(can('coordinator', 'members', 'write')).toBe(true);
     expect(can('coordinator', 'dgroups', 'write')).toBe(true);
     expect(can('coordinator', 'glc', 'write')).toBe(true);
     expect(can('coordinator', 'dashboard', 'read')).toBe(true);
     expect(can('coordinator', 'dashboard', 'write')).toBe(false);
-    expect(can('coordinator', 'members', 'read')).toBe(false);
     expect(can('coordinator', 'content', 'read')).toBe(false);
     expect(can('coordinator', 'accounts', 'read')).toBe(false);
   });
 
-  it('limits manager to content and dgroups, with a read-only dashboard', () => {
-    expect(can('manager', 'content', 'write')).toBe(true);
-    expect(can('manager', 'dgroups', 'write')).toBe(true);
-    expect(can('manager', 'dashboard', 'read')).toBe(true);
-    expect(can('manager', 'glc', 'read')).toBe(false);
-    expect(can('manager', 'members', 'read')).toBe(false);
-    expect(can('manager', 'pendingActions', 'read')).toBe(false);
+  it('limits editor to content, with a read-only dashboard', () => {
+    expect(can('editor', 'content', 'write')).toBe(true);
+    expect(can('editor', 'dashboard', 'read')).toBe(true);
+    expect(can('editor', 'dgroups', 'read')).toBe(false);
+    expect(can('editor', 'glc', 'read')).toBe(false);
+    expect(can('editor', 'members', 'read')).toBe(false);
+    expect(can('editor', 'pendingActions', 'read')).toBe(false);
   });
 
   it('gives member no admin access', () => {

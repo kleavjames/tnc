@@ -16,7 +16,7 @@ export const ACCESS_ROLES = [
   'admin',
   'coordinator',
   'finance',
-  'manager',
+  'editor',
   'member',
 ] as const satisfies readonly AccessRole[];
 

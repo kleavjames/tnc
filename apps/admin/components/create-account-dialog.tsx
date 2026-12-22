@@ -4,12 +4,26 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { UserPlusIcon } from "lucide-react";
 import { toast } from "sonner";
-import { ChoiceGroup } from "@repo/ui/choice-group";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+} from "@repo/ui/components/field";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/components/select";
 import { Modal } from "@repo/ui/modal";
 import {
+  ACCESS_ROLE_DESCRIPTIONS,
   type AccessRole,
   accessRoleLabel,
   assignableRoles,
+  isAccessRole,
 } from "../lib/accounts";
 
 export function CreateAccountDialog({
@@ -32,6 +46,7 @@ export function CreateAccountDialog({
   const [role, setRole] = React.useState<AccessRole | null>(null);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const roleItems = assignableRoles(viewerRole);
 
   function changeOpen(next: boolean) {
     onOpenChange(next);
@@ -81,13 +96,39 @@ export function CreateAccountDialog({
         confirmDisabled={!role}
         onConfirm={() => setStep("confirm")}
       >
-        <ChoiceGroup
-          id="account-role"
-          label="Access role"
-          value={role}
-          options={assignableRoles(viewerRole)}
-          onChange={setRole}
-        />
+        <Field>
+          <FieldLabel htmlFor="account-role">Access role</FieldLabel>
+          <Select
+            items={roleItems}
+            value={role}
+            onValueChange={(value) => {
+              if (isAccessRole(value)) {
+                setRole(value);
+              }
+            }}
+          >
+            <SelectTrigger id="account-role" className="w-full">
+              <SelectValue placeholder="Select an access role" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {roleItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    <span className="flex flex-col items-start">
+                      <span>{item.label}</span>
+                      <span className="text-xs whitespace-normal text-muted-foreground">
+                        {ACCESS_ROLE_DESCRIPTIONS[item.value]}
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {role ? (
+            <FieldDescription>{ACCESS_ROLE_DESCRIPTIONS[role]}</FieldDescription>
+          ) : null}
+        </Field>
       </Modal>
     );
   }

@@ -26,8 +26,13 @@ const ALL_READ = Object.fromEntries(
 const MATRIX: Record<AccessRole, Partial<Record<Resource, AccessMode>>> = {
   superadmin: ALL_WRITE,
   admin: ALL_WRITE,
-  coordinator: { dashboard: "read", dgroups: "write", glc: "write" },
-  manager: { dashboard: "read", content: "write", dgroups: "write" },
+  coordinator: {
+    dashboard: "read",
+    members: "write",
+    dgroups: "write",
+    glc: "write",
+  },
+  editor: { dashboard: "read", content: "write" },
   finance: ALL_READ,
   member: {},
 };

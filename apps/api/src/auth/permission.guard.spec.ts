@@ -38,9 +38,9 @@ describe('PermissionGuard', () => {
     expect(members.canActivate(context('admin', 'DELETE'))).toBe(true);
   });
 
-  it('rejects a coordinator writing members', () => {
+  it('rejects a coordinator writing content', () => {
     expect(() =>
-      guard('members').canActivate(context('coordinator', 'PATCH')),
+      guard('content').canActivate(context('coordinator', 'PATCH')),
     ).toThrow(ForbiddenException);
     expect(guard('dgroups').canActivate(context('coordinator', 'POST'))).toBe(
       true,
