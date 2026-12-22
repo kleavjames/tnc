@@ -24,6 +24,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
@@ -42,6 +43,7 @@ type NavSection = {
   icon: LucideIcon;
   items: { title: string; href: string }[];
 };
+type NavGroup = { label?: string; items: (NavLink | NavSection)[] };
 
 const PENDING_ACTIONS_HREF = "/pending-actions";
 
@@ -51,38 +53,45 @@ const activePrimaryClassName =
 const menuButtonClassName = `h-10 ${activePrimaryClassName}`;
 const subButtonClassName = `h-9 ${activePrimaryClassName}`;
 
-const navItems: (NavLink | NavSection)[] = [
-  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
+const navGroups: NavGroup[] = [
   {
-    title: "Content",
-    icon: LayersIcon,
     items: [
-      { title: "Resources", href: "/resources" },
-      { title: "Contents", href: "/contents" },
+      { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
+      {
+        title: "Content",
+        icon: LayersIcon,
+        items: [
+          { title: "Resources", href: "/resources" },
+          { title: "Contents", href: "/contents" },
+        ],
+      },
+      {
+        title: "Membership",
+        icon: UsersIcon,
+        items: [
+          { title: "Members", href: "/members" },
+          { title: "Pending actions", href: PENDING_ACTIONS_HREF },
+        ],
+      },
+      {
+        title: "Reports",
+        icon: LibraryBigIcon,
+        items: [
+          { title: "GLC", href: "/glc" },
+          { title: "DGroups", href: "/dgroups" },
+        ],
+      },
+      {
+        title: "BNDC",
+        icon: TicketIcon,
+        items: [{ title: "Confirmed slots", href: "/bndc/confirmed-slots" }],
+      },
     ],
   },
   {
-    title: "Membership",
-    icon: UsersIcon,
-    items: [
-      { title: "Members", href: "/members" },
-      { title: "Pending actions", href: PENDING_ACTIONS_HREF },
-    ],
+    label: "Profile",
+    items: [{ title: "Settings", href: "/settings", icon: SparklesIcon }],
   },
-  {
-    title: "Reports",
-    icon: LibraryBigIcon,
-    items: [
-      { title: "GLC", href: "/glc" },
-      { title: "DGroups", href: "/dgroups" },
-    ],
-  },
-  {
-    title: "BNDC",
-    icon: TicketIcon,
-    items: [{ title: "Confirmed slots", href: "/bndc/confirmed-slots" }],
-  },
-  { title: "Settings", href: "/settings", icon: SparklesIcon },
 ];
 
 function isActivePath(pathname: string, href: string) {
@@ -125,68 +134,73 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu className="gap-2">
-            {navItems.map((item) =>
-              "items" in item ? (
-                <Collapsible
-                  key={item.title}
-                  defaultOpen={item.items.some((sub) =>
-                    isActivePath(pathname, sub.href),
-                  )}
-                  className="group/collapsible"
-                  render={<SidebarMenuItem />}
-                >
-                  <CollapsibleTrigger
-                    render={
-                      <SidebarMenuButton
-                        tooltip={item.title}
-                        className={menuButtonClassName}
-                      />
-                    }
+        {navGroups.map((group) => (
+          <SidebarGroup key={group.label ?? "main"}>
+            {group.label ? (
+              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            ) : null}
+            <SidebarMenu className="gap-2">
+              {group.items.map((item) =>
+                "items" in item ? (
+                  <Collapsible
+                    key={item.title}
+                    defaultOpen={item.items.some((sub) =>
+                      isActivePath(pathname, sub.href),
+                    )}
+                    className="group/collapsible"
+                    render={<SidebarMenuItem />}
                   >
-                    <item.icon />
-                    <span>{item.title}</span>
-                    <ChevronRightIcon className="ml-auto transition-transform duration-200 group-data-open/collapsible:rotate-90" />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <SidebarMenuSub className="mt-2 gap-2">
-                      {item.items.map((sub) => (
-                        <SidebarMenuSubItem key={sub.href}>
-                          <SidebarMenuSubButton
-                            className={subButtonClassName}
-                            isActive={isActivePath(pathname, sub.href)}
-                            render={<Link href={sub.href} />}
-                          >
-                            <span>{sub.title}</span>
-                          </SidebarMenuSubButton>
-                          {sub.href === PENDING_ACTIONS_HREF &&
-                          pendingCount > 0 ? (
-                            <SidebarMenuBadge className="top-1/2 -translate-y-1/2">
-                              {pendingCount}
-                            </SidebarMenuBadge>
-                          ) : null}
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                </Collapsible>
-              ) : (
-                <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton
-                    isActive={isActivePath(pathname, item.href)}
-                    tooltip={item.title}
-                    className={menuButtonClassName}
-                    render={<Link href={item.href} />}
-                  >
-                    <item.icon />
-                    <span>{item.title}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ),
-            )}
-          </SidebarMenu>
-        </SidebarGroup>
+                    <CollapsibleTrigger
+                      render={
+                        <SidebarMenuButton
+                          tooltip={item.title}
+                          className={menuButtonClassName}
+                        />
+                      }
+                    >
+                      <item.icon />
+                      <span>{item.title}</span>
+                      <ChevronRightIcon className="ml-auto transition-transform duration-200 group-data-open/collapsible:rotate-90" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <SidebarMenuSub className="mt-2 gap-2">
+                        {item.items.map((sub) => (
+                          <SidebarMenuSubItem key={sub.href}>
+                            <SidebarMenuSubButton
+                              className={subButtonClassName}
+                              isActive={isActivePath(pathname, sub.href)}
+                              render={<Link href={sub.href} />}
+                            >
+                              <span>{sub.title}</span>
+                            </SidebarMenuSubButton>
+                            {sub.href === PENDING_ACTIONS_HREF &&
+                            pendingCount > 0 ? (
+                              <SidebarMenuBadge className="top-1/2 -translate-y-1/2">
+                                {pendingCount}
+                              </SidebarMenuBadge>
+                            ) : null}
+                          </SidebarMenuSubItem>
+                        ))}
+                      </SidebarMenuSub>
+                    </CollapsibleContent>
+                  </Collapsible>
+                ) : (
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton
+                      isActive={isActivePath(pathname, item.href)}
+                      tooltip={item.title}
+                      className={menuButtonClassName}
+                      render={<Link href={item.href} />}
+                    >
+                      <item.icon />
+                      <span>{item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ),
+              )}
+            </SidebarMenu>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarSeparator />
