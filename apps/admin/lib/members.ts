@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { type AccessRole, isAccessRole } from "./accounts";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
 export type MemberStatus = "pending" | "approved" | "reject";
@@ -53,6 +54,7 @@ export type Member = {
     meetingName: string;
   } | null;
   reportLinkActive: boolean;
+  account: { id: string; role: AccessRole } | null;
 };
 
 const STATUSES = new Set<MemberStatus>(["pending", "approved", "reject"]);
@@ -195,7 +197,18 @@ function parseMember(value: unknown): Member | null {
     dgroupRequest,
     glc,
     reportLinkActive: record.reportLinkActive === true,
+    account: memberAccount(record.account),
   };
+}
+
+function memberAccount(value: unknown): Member["account"] {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const account = value as Record<string, unknown>;
+  return typeof account.id === "string" && isAccessRole(account.role)
+    ? { id: account.id, role: account.role }
+    : null;
 }
 
 function roleNames(value: unknown): string[] {

@@ -1,4 +1,5 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import type { AccessRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   SESSION_TTL_MS,
@@ -10,12 +11,39 @@ import {
 export type AuthUser = {
   id: string;
   username: string;
+  role: AccessRole;
+  memberId: string | null;
+  name: string | null;
 };
 
 export type AuthSession = {
   user: AuthUser;
   expiresAt: Date;
 };
+
+const userInclude = {
+  member: { select: { firstName: true, lastName: true } },
+} as const;
+
+type UserRow = {
+  id: string;
+  username: string;
+  role: AccessRole;
+  memberId: string | null;
+  member: { firstName: string; lastName: string } | null;
+};
+
+export function toAuthUser(user: UserRow): AuthUser {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    memberId: user.memberId,
+    name: user.member
+      ? `${user.member.firstName} ${user.member.lastName}`
+      : null,
+  };
+}
 
 @Injectable()
 export class AuthService {
@@ -27,7 +55,10 @@ export class AuthService {
     user: AuthUser;
   }> {
     const user = username
-      ? await this.prisma.user.findUnique({ where: { username } })
+      ? await this.prisma.user.findUnique({
+          where: { username },
+          include: userInclude,
+        })
       : null;
     const valid =
       user !== null && password.length > 0
@@ -47,7 +78,7 @@ export class AuthService {
     return {
       token,
       expiresAt: expiresAt.toISOString(),
-      user: { id: user.id, username: user.username },
+      user: toAuthUser(user),
     };
   }
 
@@ -58,7 +89,7 @@ export class AuthService {
 
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { user: true },
+      include: { user: { include: userInclude } },
     });
     if (!session) {
       throw new UnauthorizedException();
@@ -70,7 +101,7 @@ export class AuthService {
     }
 
     return {
-      user: { id: session.user.id, username: session.user.username },
+      user: toAuthUser(session.user),
       expiresAt: session.expiresAt,
     };
   }

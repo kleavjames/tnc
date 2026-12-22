@@ -1,8 +1,15 @@
 import { cookies } from "next/headers";
+import { type AccessRole, isAccessRole } from "./accounts";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
 export type Session = {
-  user: { id: string; username: string };
+  user: {
+    id: string;
+    username: string;
+    role: AccessRole;
+    memberId: string | null;
+    name: string | null;
+  };
   expiresAt: string;
 };
 
@@ -34,12 +41,16 @@ export async function readSession(): Promise<
     return { status: "unavailable" };
   }
 
-  const body = (await response.json()) as Partial<Session>;
+  const body = (await response.json()) as {
+    expiresAt?: unknown;
+    user?: Record<string, unknown>;
+  };
   if (
     typeof body.expiresAt !== "string" ||
     !body.user ||
     typeof body.user.id !== "string" ||
-    typeof body.user.username !== "string"
+    typeof body.user.username !== "string" ||
+    !isAccessRole(body.user.role)
   ) {
     return { status: "unavailable" };
   }
@@ -48,7 +59,14 @@ export async function readSession(): Promise<
     status: "ok",
     session: {
       expiresAt: body.expiresAt,
-      user: { id: body.user.id, username: body.user.username },
+      user: {
+        id: body.user.id,
+        username: body.user.username,
+        role: body.user.role,
+        memberId:
+          typeof body.user.memberId === "string" ? body.user.memberId : null,
+        name: typeof body.user.name === "string" ? body.user.name : null,
+      },
     },
   };
 }

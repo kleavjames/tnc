@@ -51,7 +51,9 @@ import {
   AssignDgroupDialog,
   assignMemberToMeeting,
 } from "./assign-dgroup-dialog";
+import { CreateAccountDialog } from "./create-account-dialog";
 import { CreateMemberDialog } from "./create-member-dialog";
+import { type AccessRole, canManageAccounts } from "../lib/accounts";
 import type { ChurchBranch } from "../lib/church-branches";
 import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, memberName } from "../lib/member-display";
@@ -96,10 +98,12 @@ export function MembersView({
   members,
   pendingCount,
   churchBranches: directoryBranches,
+  viewerRole,
 }: {
   members: Member[];
   pendingCount: number;
   churchBranches: ChurchBranch[];
+  viewerRole: AccessRole;
 }) {
   const [query, setQuery] = useListSearchQuery();
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -313,6 +317,7 @@ export function MembersView({
                   <MemberRow
                     key={member.id}
                     member={member}
+                    viewerRole={viewerRole}
                     reportUrl={reportLinks[member.id]?.url ?? null}
                     reportLinkActive={
                       reportLinks[member.id]?.active ?? member.reportLinkActive
@@ -366,11 +371,13 @@ export function MembersView({
 
 function MemberRow({
   member,
+  viewerRole,
   reportUrl,
   reportLinkActive,
   onReportLinkChange,
 }: {
   member: Member;
+  viewerRole: AccessRole;
   reportUrl: string | null;
   reportLinkActive: boolean;
   onReportLinkChange: (next: { url: string | null; active: boolean }) => void;
@@ -423,6 +430,7 @@ function MemberRow({
       >
         <MemberActions
           member={member}
+          viewerRole={viewerRole}
           assignOpen={canAssignDgroup ? assignOpen : false}
           onAssignOpenChange={setAssignOpen}
           reportUrl={reportUrl}
@@ -436,6 +444,7 @@ function MemberRow({
 
 function MemberActions({
   member,
+  viewerRole,
   assignOpen,
   onAssignOpenChange,
   reportUrl,
@@ -443,6 +452,7 @@ function MemberActions({
   onReportLinkChange,
 }: {
   member: Member;
+  viewerRole: AccessRole;
   assignOpen: boolean;
   onAssignOpenChange: (open: boolean) => void;
   reportUrl: string | null;
@@ -461,6 +471,11 @@ function MemberActions({
   const copyUrl = generatedUrl ?? reportUrl;
   const name = memberName(member);
   const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
+  const [accountOpen, setAccountOpen] = React.useState(false);
+  const accountMembershipId =
+    canManageAccounts(viewerRole) && !member.account
+      ? member.membershipId
+      : null;
 
   function onOpenChange(open: boolean) {
     if (deleting) {
@@ -611,6 +626,16 @@ function MemberActions({
           onAssign={(meeting) => assignMemberToMeeting(member.id, meeting.id)}
         />
       ) : null}
+      {accountMembershipId ? (
+        <CreateAccountDialog
+          open={accountOpen}
+          onOpenChange={setAccountOpen}
+          memberId={member.id}
+          memberName={name}
+          membershipId={accountMembershipId}
+          viewerRole={viewerRole}
+        />
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
           <MoreHorizontalIcon />
@@ -666,6 +691,16 @@ function MemberActions({
                     Revoke link
                   </DropdownMenuItem>
                 ) : null}
+              </>
+            ) : null}
+
+            {accountMembershipId ? (
+              <>
+                <Separator className="my-1" />
+
+                <DropdownMenuItem onClick={() => setAccountOpen(true)}>
+                  Create account
+                </DropdownMenuItem>
               </>
             ) : null}
             <Separator className="my-1" />

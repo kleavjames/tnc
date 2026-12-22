@@ -72,6 +72,7 @@ const memberSelect = {
     },
   },
   leaderReportLink: { select: { expiresAt: true } },
+  user: { select: { id: true, role: true } },
 } as const satisfies Prisma.MemberSelect;
 
 type MemberRow = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
@@ -458,9 +459,11 @@ export class MembersService {
 }
 
 function toMember(member: MemberRow, curriculum: CurriculumLevel[]) {
-  const { dgroupInvitations, glcProgress, leaderReportLink, ...rest } = member;
+  const { dgroupInvitations, glcProgress, leaderReportLink, user, ...rest } =
+    member;
   return {
     ...rest,
+    account: user ?? null,
     birthdate: member.birthdate.toISOString().slice(0, 10),
     createdAt: member.createdAt.toISOString(),
     dgroupRequest: toDgroupRequest(dgroupInvitations),
