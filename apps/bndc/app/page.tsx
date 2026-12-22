@@ -130,7 +130,8 @@ export default function Home() {
             <video
               className="aspect-video w-full rounded-2xl bg-black"
               controls
-              preload="metadata"
+              poster="/bndc-main-img.png"
+              preload="none"
               playsInline
             >
               <source src="/bndc-trailer.mp4" type="video/mp4" />
@@ -276,7 +277,16 @@ export default function Home() {
                   <li>Scan the Gcash QR code and pay ₱1,000</li>
                   <li>
                     Send your full name and the reference # or screenshot of
-                    payment to Pamela Pearl Olmedo via chat or text.
+                    payment to{" "}
+                    <a
+                      href="https://m.me/pamela.sabesolmedo"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#F2A72C]! underline underline-offset-2 hover:text-[#EAE7E2]!"
+                    >
+                      Pamela Pearl Olmedo
+                    </a>{" "}
+                    via chat or text.
                   </li>
                   <li>
                     Then wait for the confirmation from Pamela via chat or text.
