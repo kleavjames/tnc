@@ -14,6 +14,7 @@ const superadmin: AuthUser = {
   role: 'superadmin',
   memberId: 'm-1',
   name: 'Kleavant James Olmedo',
+  branchId: 'b-1',
 };
 const admin: AuthUser = { ...superadmin, id: 'u-admin', role: 'admin' };
 
@@ -42,7 +43,7 @@ describe('AccountsService.create', () => {
       user: { create },
     } as never);
 
-    const account = await service.create(admin, {
+    const account = await service.create(admin, undefined, {
       memberId: 'm-2',
       role: 'finance',
     });
@@ -70,7 +71,7 @@ describe('AccountsService.create', () => {
       },
     } as never);
     await expect(
-      service.create(admin, { memberId: 'm-2', role: 'finance' }),
+      service.create(admin, undefined, { memberId: 'm-2', role: 'finance' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -84,17 +85,17 @@ describe('AccountsService.create', () => {
       },
     } as never);
     await expect(
-      service.create(admin, { memberId: 'm-2', role: 'finance' }),
+      service.create(admin, undefined, { memberId: 'm-2', role: 'finance' }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('rejects invalid roles and admins granting superadmin', async () => {
     const service = new AccountsService({} as never);
     await expect(
-      service.create(admin, { memberId: 'm-2', role: 'owner' }),
+      service.create(admin, undefined, { memberId: 'm-2', role: 'owner' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service.create(admin, { memberId: 'm-2', role: 'superadmin' }),
+      service.create(admin, undefined, { memberId: 'm-2', role: 'superadmin' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
@@ -109,10 +110,10 @@ describe('AccountsService.update and remove', () => {
       },
     } as never);
     await expect(
-      service.update(superadmin, superadmin.id, { role: 'admin' }),
+      service.update(superadmin, undefined, superadmin.id, { role: 'admin' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service.remove(superadmin, superadmin.id),
+      service.remove(superadmin, undefined, superadmin.id),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -125,9 +126,9 @@ describe('AccountsService.update and remove', () => {
       },
     } as never);
     await expect(
-      service.update(admin, 'u-super', { password: 'new-password' }),
+      service.update(admin, undefined, 'u-super', { password: 'new-password' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.remove(admin, 'u-super')).rejects.toBeInstanceOf(
+    await expect(service.remove(admin, undefined, 'u-super')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });

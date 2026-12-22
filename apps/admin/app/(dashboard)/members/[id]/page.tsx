@@ -12,6 +12,8 @@ import { DgroupMeetingsPanel } from "@/components/dgroup-meetings-panel";
 import { GlcMemberView } from "@/components/glc-member-view";
 import { MemberOfficialStatus } from "@/components/member-official-status";
 import { MemberPersonalTab } from "@/components/member-personal-tab";
+import { WriteAccessProvider } from "@/components/write-access";
+import { requirePermission } from "@/lib/require-permission";
 import { getAttendedMeeting, listLeaderMeetings } from "@/lib/dgroup-meetings";
 import { memberName } from "@/lib/member-display";
 import { listChurchBranches } from "@/lib/church-branches";
@@ -32,6 +34,7 @@ export default async function MemberPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string; edit?: string }>;
 }) {
+  const { canWrite } = await requirePermission("members");
   const { id } = await params;
   const { tab, edit } = await searchParams;
   const [member, branches, progress, meetings, attended] = await Promise.all([
@@ -51,95 +54,99 @@ export default async function MemberPage({
     tab === "dgroup" || (tab === "glc" && !notAMember) ? tab : "personal";
 
   return (
-    <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8 bg-background h-full">
-      <BreadcrumbCurrent
-        href={`/members/${member.id}`}
-        label={memberName(member)}
-        pending={pending}
-      />
+    <WriteAccessProvider canWrite={canWrite}>
+      <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8 bg-background h-full">
+        <BreadcrumbCurrent
+          href={`/members/${member.id}`}
+          label={memberName(member)}
+          pending={pending}
+        />
 
-      <Card>
-        <CardContent>
-          <div className="flex flex-col gap-10">
-            <header className="flex max-w-5xl items-center gap-4">
-              <Avatar className="size-14">
-                <AvatarFallback className="text-lg font-medium">
-                  {initials(member)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h1 className="text-3xl font-bold tracking-tight">
-                    {memberName(member)}
-                  </h1>
+        <Card>
+          <CardContent>
+            <div className="flex flex-col gap-10">
+              <header className="flex max-w-5xl items-center gap-4">
+                <Avatar className="size-14">
+                  <AvatarFallback className="text-lg font-medium">
+                    {initials(member)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h1 className="text-3xl font-bold tracking-tight">
+                      {memberName(member)}
+                    </h1>
+                  </div>
+                  <MemberOfficialStatus
+                    memberId={member.id}
+                    membershipId={member.membershipId}
+                    membershipType={member.membershipType}
+                  />
                 </div>
-                <MemberOfficialStatus
-                  memberId={member.id}
-                  membershipId={member.membershipId}
-                  membershipType={member.membershipType}
-                />
-              </div>
-              {member.isDgroupLeader && member.status === "approved" ? (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href={`/report/${member.id}`} />}
+                {member.isDgroupLeader && member.status === "approved" ? (
+                  <Button
+                    variant="outline"
+                    nativeButton={false}
+                    render={<Link href={`/report/${member.id}`} />}
+                  >
+                    Open report
+                  </Button>
+                ) : null}
+              </header>
+
+              <Tabs defaultValue={activeTab} className="min-w-0 gap-8">
+                <TabsList variant="line" className="max-w-5xl gap-2">
+                  <TabsTrigger value="personal">
+                    Personal Information
+                  </TabsTrigger>
+                  <TabsTrigger value="dgroup">Dgroup Meetings</TabsTrigger>
+                  <TabsTrigger value="glc">GLC Progress</TabsTrigger>
+                </TabsList>
+
+                <TabsContent
+                  value="personal"
+                  className="flex min-w-0 flex-col gap-10"
                 >
-                  Open report
-                </Button>
-              ) : null}
-            </header>
+                  <MemberPersonalTab
+                    member={member}
+                    branches={branches}
+                    startEditing={edit === "1"}
+                  />
+                </TabsContent>
 
-            <Tabs defaultValue={activeTab} className="min-w-0 gap-8">
-              <TabsList variant="line" className="max-w-5xl gap-2">
-                <TabsTrigger value="personal">Personal Information</TabsTrigger>
-                <TabsTrigger value="dgroup">Dgroup Meetings</TabsTrigger>
-                <TabsTrigger value="glc">GLC Progress</TabsTrigger>
-              </TabsList>
+                <TabsContent value="dgroup" className="min-w-0">
+                  <DgroupMeetingsPanel
+                    leaderId={member.id}
+                    meetings={meetings}
+                    attended={attended}
+                  />
+                </TabsContent>
 
-              <TabsContent
-                value="personal"
-                className="flex min-w-0 flex-col gap-10"
-              >
-                <MemberPersonalTab
-                  member={member}
-                  branches={branches}
-                  startEditing={edit === "1"}
-                />
-              </TabsContent>
-
-              <TabsContent value="dgroup" className="min-w-0">
-                <DgroupMeetingsPanel
-                  leaderId={member.id}
-                  meetings={meetings}
-                  attended={attended}
-                />
-              </TabsContent>
-
-              <TabsContent value="glc" className="min-w-0">
-                <GlcMemberView
-                  memberId={member.id}
-                  member={{
-                    firstName: member.firstName,
-                    lastName: member.lastName,
-                    branch: member.branch.branch,
-                  }}
-                  leader={
-                    attended
-                      ? {
-                          firstName: attended.leader.firstName,
-                          lastName: attended.leader.lastName,
-                        }
-                      : null
-                  }
-                  progress={progress}
-                />
-              </TabsContent>
-            </Tabs>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+                <TabsContent value="glc" className="min-w-0">
+                  <GlcMemberView
+                    memberId={member.id}
+                    member={{
+                      firstName: member.firstName,
+                      lastName: member.lastName,
+                      branch: member.branch.branch,
+                    }}
+                    leader={
+                      attended
+                        ? {
+                            firstName: attended.leader.firstName,
+                            lastName: attended.leader.lastName,
+                          }
+                        : null
+                    }
+                    progress={progress}
+                  />
+                </TabsContent>
+              </Tabs>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </WriteAccessProvider>
   );
 }
 

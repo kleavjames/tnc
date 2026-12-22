@@ -35,6 +35,8 @@ import {
   SidebarMenuSubItem,
   SidebarSeparator,
 } from "@repo/ui/components/sidebar";
+import type { AccessRole } from "../lib/accounts";
+import { can, pageResource } from "../lib/permissions";
 import { BrandMark } from "./brand-mark";
 
 type NavLink = { title: string; href: string; icon: LucideIcon };
@@ -98,11 +100,36 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AppSidebar() {
+function canOpen(role: AccessRole, href: string) {
+  const resource = pageResource(href);
+  return resource === null || can(role, resource, "read");
+}
+
+function visibleNavGroups(role: AccessRole): NavGroup[] {
+  return navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.flatMap((item): (NavLink | NavSection)[] => {
+        if (!("items" in item)) {
+          return canOpen(role, item.href) ? [item] : [];
+        }
+        const items = item.items.filter((sub) => canOpen(role, sub.href));
+        return items.length > 0 ? [{ ...item, items }] : [];
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+export function AppSidebar({ role }: { role: AccessRole }) {
   const pathname = usePathname();
   const [pendingCount, setPendingCount] = React.useState(0);
+  const groups = React.useMemo(() => visibleNavGroups(role), [role]);
+  const canSeePending = can(role, "pendingActions", "read");
 
   React.useEffect(() => {
+    if (!canSeePending) {
+      return;
+    }
     let cancelled = false;
     void fetch("/api/reports/roster-requests")
       .then(async (response) => {
@@ -120,13 +147,13 @@ export function AppSidebar() {
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [pathname, canSeePending]);
 
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
         <Link
-          href="/articles"
+          href="/dashboard"
           className="px-2 py-1.5 group-data-[collapsible=icon]:px-0"
         >
           <BrandMark className="group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>div]:hidden" />
@@ -134,7 +161,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {navGroups.map((group) => (
+        {groups.map((group) => (
           <SidebarGroup key={group.label ?? "main"}>
             {group.label ? (
               <SidebarGroupLabel>{group.label}</SidebarGroupLabel>

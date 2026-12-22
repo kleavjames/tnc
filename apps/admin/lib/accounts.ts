@@ -1,9 +1,12 @@
+import { can } from "./permissions";
+
 export type AccessRole =
   | "superadmin"
   | "admin"
   | "coordinator"
   | "finance"
-  | "manager";
+  | "manager"
+  | "member";
 
 export const ACCESS_ROLES: { value: AccessRole; label: string }[] = [
   { value: "superadmin", label: "Superadmin" },
@@ -11,6 +14,7 @@ export const ACCESS_ROLES: { value: AccessRole; label: string }[] = [
   { value: "coordinator", label: "Coordinator" },
   { value: "finance", label: "Finance" },
   { value: "manager", label: "Manager" },
+  { value: "member", label: "Member" },
 ];
 
 export type Account = {
@@ -30,7 +34,7 @@ export function accessRoleLabel(role: AccessRole): string {
 }
 
 export function canManageAccounts(role: AccessRole | undefined): boolean {
-  return role === "superadmin" || role === "admin";
+  return can(role, "accounts", "write");
 }
 
 /** Roles the viewer may grant. Only a superadmin can grant superadmin. */

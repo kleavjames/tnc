@@ -37,6 +37,7 @@ import {
   assignableRoles,
   isAccessRole,
 } from "../lib/accounts";
+import { useCanWrite } from "./write-access";
 
 export function AccountsManager({
   accounts,
@@ -100,7 +101,9 @@ function AccountRow({
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const name = account.member?.name ?? account.username;
-  const canManage = account.role !== "superadmin" || viewerRole === "superadmin";
+  const canWrite = useCanWrite();
+  const canManage =
+    canWrite && (account.role !== "superadmin" || viewerRole === "superadmin");
   const roles = assignableRoles(viewerRole);
   const roleItems = roles.some((role) => role.value === account.role)
     ? roles

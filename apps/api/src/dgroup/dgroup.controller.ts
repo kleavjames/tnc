@@ -10,100 +10,147 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
+import {
+  BranchScope,
+  Permission,
+  PermissionGuard,
+} from '../auth/permission.guard.js';
 import { DgroupService } from './dgroup.service.js';
 
 @Controller('dgroup')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, PermissionGuard)
+@Permission('dgroups')
 export class DgroupController {
   constructor(private readonly dgroup: DgroupService) {}
 
   @Get('rosters')
-  listRosters() {
-    return this.dgroup.listRosters();
+  listRosters(@BranchScope() scope: string | undefined) {
+    return this.dgroup.listRosters(scope);
   }
 
   @Get('meetings')
-  listMeetings(@Query('leaderId') leaderId?: string) {
-    return this.dgroup.listMeetings(leaderId);
+  listMeetings(
+    @BranchScope() scope: string | undefined,
+    @Query('leaderId') leaderId?: string,
+  ) {
+    return this.dgroup.listMeetings(scope, leaderId);
   }
 
   @Get('leader-directory')
-  listLeaderMeetings() {
-    return this.dgroup.listLeaderMeetings();
+  listLeaderMeetings(@BranchScope() scope: string | undefined) {
+    return this.dgroup.listLeaderMeetings(scope);
   }
 
   @Get('attended-meeting')
-  attendedMeeting(@Query('memberId') memberId?: string) {
-    return this.dgroup.attendedMeeting(memberId);
+  attendedMeeting(
+    @BranchScope() scope: string | undefined,
+    @Query('memberId') memberId?: string,
+  ) {
+    return this.dgroup.attendedMeeting(scope, memberId);
   }
 
   @Post('meetings')
-  createMeeting(@Body() body: unknown) {
-    return this.dgroup.createMeeting(body);
+  createMeeting(
+    @BranchScope() scope: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.createMeeting(scope, body);
   }
 
   @Patch('meetings/:meetingId')
-  updateMeeting(@Param('meetingId') meetingId: string, @Body() body: unknown) {
-    return this.dgroup.updateMeeting(meetingId, body);
+  updateMeeting(
+    @BranchScope() scope: string | undefined,
+    @Param('meetingId') meetingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.updateMeeting(scope, meetingId, body);
   }
 
   @Delete('meetings/:meetingId')
-  deleteMeeting(@Param('meetingId') meetingId: string) {
-    return this.dgroup.deleteMeeting(meetingId);
+  deleteMeeting(
+    @BranchScope() scope: string | undefined,
+    @Param('meetingId') meetingId: string,
+  ) {
+    return this.dgroup.deleteMeeting(scope, meetingId);
   }
 
   @Get('available-members')
   availableMembers(
+    @BranchScope() scope: string | undefined,
     @Query('search') search?: string,
     @Query('meetingId') meetingId?: string,
   ) {
-    return this.dgroup.availableMembers(search, meetingId);
+    return this.dgroup.availableMembers(scope, search, meetingId);
   }
 
   @Patch('meetings/:meetingId/attendance')
-  setAttendance(@Param('meetingId') meetingId: string, @Body() body: unknown) {
-    return this.dgroup.setAttendance(meetingId, body);
+  setAttendance(
+    @BranchScope() scope: string | undefined,
+    @Param('meetingId') meetingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.setAttendance(scope, meetingId, body);
   }
 
   @Post('meetings/:meetingId/members')
-  assign(@Param('meetingId') meetingId: string, @Body() body: unknown) {
-    return this.dgroup.assign(meetingId, body);
+  assign(
+    @BranchScope() scope: string | undefined,
+    @Param('meetingId') meetingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.assign(scope, meetingId, body);
   }
 
   @Post('meetings/:meetingId/pending-requests')
-  requestPending(@Param('meetingId') meetingId: string, @Body() body: unknown) {
-    return this.dgroup.requestPending(meetingId, body);
+  requestPending(
+    @BranchScope() scope: string | undefined,
+    @Param('meetingId') meetingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.requestPending(scope, meetingId, body);
   }
 
   @Patch('meetings/:meetingId/members/:memberId')
   moveMember(
+    @BranchScope() scope: string | undefined,
     @Param('meetingId') meetingId: string,
     @Param('memberId') memberId: string,
     @Body() body: unknown,
   ) {
-    return this.dgroup.moveMember(meetingId, memberId, body);
+    return this.dgroup.moveMember(scope, meetingId, memberId, body);
   }
 
   @Delete('meetings/:meetingId/members/:memberId')
   unassign(
+    @BranchScope() scope: string | undefined,
     @Param('meetingId') meetingId: string,
     @Param('memberId') memberId: string,
   ) {
-    return this.dgroup.unassign(meetingId, memberId);
+    return this.dgroup.unassign(scope, meetingId, memberId);
   }
 
   @Post('meetings/:meetingId/invitations')
-  invite(@Param('meetingId') meetingId: string, @Body() body: unknown) {
-    return this.dgroup.invite(meetingId, body);
+  invite(
+    @BranchScope() scope: string | undefined,
+    @Param('meetingId') meetingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.dgroup.invite(scope, meetingId, body);
   }
 
   @Post('invitations/:invitationId/accept')
-  accept(@Param('invitationId') invitationId: string) {
-    return this.dgroup.accept(invitationId);
+  accept(
+    @BranchScope() scope: string | undefined,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.dgroup.accept(scope, invitationId);
   }
 
   @Post('invitations/:invitationId/reject')
-  reject(@Param('invitationId') invitationId: string) {
-    return this.dgroup.reject(invitationId);
+  reject(
+    @BranchScope() scope: string | undefined,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.dgroup.reject(scope, invitationId);
   }
 }

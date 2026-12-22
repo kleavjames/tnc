@@ -14,6 +14,7 @@ import {
 } from "@repo/ui/components/table";
 import { labelize, memberName } from "@/lib/member-display";
 import type { RosterRequestRow } from "@/lib/reports";
+import { useCanWrite } from "./write-access";
 
 export function PendingActionsView({
   requests,
@@ -21,6 +22,7 @@ export function PendingActionsView({
   requests: RosterRequestRow[];
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -83,7 +85,9 @@ export function PendingActionsView({
                 <TableHead>Request</TableHead>
                 <TableHead>Reason</TableHead>
                 <TableHead>Requested</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                {canWrite ? (
+                  <TableHead className="text-right">Actions</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -99,27 +103,29 @@ export function PendingActionsView({
                       : "—"}
                   </TableCell>
                   <TableCell>{formatRequested(request.createdAt)}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={busyId !== null}
-                        onClick={() => void decide(request.id, "approve")}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busyId !== null}
-                        onClick={() => void decide(request.id, "deny")}
-                      >
-                        Deny
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {canWrite ? (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busyId !== null}
+                          onClick={() => void decide(request.id, "approve")}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId !== null}
+                          onClick={() => void decide(request.id, "deny")}
+                        >
+                          Deny
+                        </Button>
+                      </div>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>

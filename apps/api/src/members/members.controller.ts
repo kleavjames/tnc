@@ -10,6 +10,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
+import {
+  BranchScope,
+  Permission,
+  PermissionGuard,
+} from '../auth/permission.guard.js';
 import { MembersService } from './members.service.js';
 
 @Controller('members')
@@ -22,14 +27,20 @@ export class MembersController {
   }
 
   @Post('accepted')
-  @UseGuards(AuthGuard)
-  createAccepted(@Body() body: unknown) {
-    return this.members.createAccepted(body);
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
+  createAccepted(
+    @BranchScope() scope: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.members.createAccepted(scope, body);
   }
 
   @Get()
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
   list(
+    @BranchScope() scope: string | undefined,
     @Query()
     query: {
       status?: unknown;
@@ -37,36 +48,45 @@ export class MembersController {
       search?: unknown;
     },
   ) {
-    return this.members.list(query);
+    return this.members.list(scope, query);
   }
 
   @Get(':id')
-  @UseGuards(AuthGuard)
-  get(@Param('id') id: string) {
-    return this.members.get(id);
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
+  get(@BranchScope() scope: string | undefined, @Param('id') id: string) {
+    return this.members.get(scope, id);
   }
 
   @Patch(':id')
-  @UseGuards(AuthGuard)
-  update(@Param('id') id: string, @Body() body: unknown) {
-    return this.members.update(id, body);
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
+  update(
+    @BranchScope() scope: string | undefined,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.members.update(scope, id, body);
   }
 
   @Post(':id/approve')
-  @UseGuards(AuthGuard)
-  approve(@Param('id') id: string) {
-    return this.members.approve(id);
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
+  approve(@BranchScope() scope: string | undefined, @Param('id') id: string) {
+    return this.members.approve(scope, id);
   }
 
   @Post(':id/reject')
-  @UseGuards(AuthGuard)
-  reject(@Param('id') id: string) {
-    return this.members.reject(id);
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
+  reject(@BranchScope() scope: string | undefined, @Param('id') id: string) {
+    return this.members.reject(scope, id);
   }
 
   @Delete(':id')
-  @UseGuards(AuthGuard)
-  remove(@Param('id') id: string) {
-    return this.members.remove(id);
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('members')
+  remove(@BranchScope() scope: string | undefined, @Param('id') id: string) {
+    return this.members.remove(scope, id);
   }
 }

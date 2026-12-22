@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { AccessRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -14,6 +18,8 @@ export type AuthUser = {
   role: AccessRole;
   memberId: string | null;
   name: string | null;
+  /** Church branch of the linked member. Null only for a superadmin without a member. */
+  branchId: string | null;
 };
 
 export type AuthSession = {
@@ -22,7 +28,7 @@ export type AuthSession = {
 };
 
 const userInclude = {
-  member: { select: { firstName: true, lastName: true } },
+  member: { select: { firstName: true, lastName: true, branchId: true } },
 } as const;
 
 type UserRow = {
@@ -30,7 +36,7 @@ type UserRow = {
   username: string;
   role: AccessRole;
   memberId: string | null;
-  member: { firstName: string; lastName: string } | null;
+  member: { firstName: string; lastName: string; branchId: string } | null;
 };
 
 export function toAuthUser(user: UserRow): AuthUser {
@@ -42,7 +48,22 @@ export function toAuthUser(user: UserRow): AuthUser {
     name: user.member
       ? `${user.member.firstName} ${user.member.lastName}`
       : null,
+    branchId: user.member?.branchId ?? null,
   };
+}
+
+/** Throws when this user may not use the admin portal. */
+export function requireAdminPortalAccess(user: UserRow): void {
+  if (user.role === 'member') {
+    throw new ForbiddenException(
+      'Member accounts sign in through the mobile app',
+    );
+  }
+  if (user.role !== 'superadmin' && !user.member) {
+    throw new ForbiddenException(
+      'This account is not linked to a member. Ask an admin to link it.',
+    );
+  }
 }
 
 @Injectable()
@@ -68,6 +89,7 @@ export class AuthService {
     if (!user || !valid) {
       throw new UnauthorizedException('Invalid username or password');
     }
+    requireAdminPortalAccess(user);
 
     const { token, tokenHash } = createSessionToken();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
@@ -100,8 +122,16 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
+    const user = toAuthUser(session.user);
+    if (
+      user.role === 'member' ||
+      (user.role !== 'superadmin' && !user.branchId)
+    ) {
+      throw new UnauthorizedException();
+    }
+
     return {
-      user: toAuthUser(session.user),
+      user,
       expiresAt: session.expiresAt,
     };
   }

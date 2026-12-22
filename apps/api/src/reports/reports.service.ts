@@ -51,13 +51,19 @@ export class ReportsService {
     private readonly glc: GlcService,
   ) {}
 
-  async getLeaderReport(leaderId: unknown) {
-    const leader = await this.requireApprovedLeader(parseLeaderId(leaderId));
+  async getLeaderReport(scope: string | undefined, leaderId: unknown) {
+    const leader = await this.requireApprovedLeader(
+      parseLeaderId(leaderId),
+      scope,
+    );
     return this.buildReport(leader.id);
   }
 
-  async getLink(leaderId: unknown) {
-    const leader = await this.requireApprovedLeader(parseLeaderId(leaderId));
+  async getLink(scope: string | undefined, leaderId: unknown) {
+    const leader = await this.requireApprovedLeader(
+      parseLeaderId(leaderId),
+      scope,
+    );
     const link = await this.prisma.leaderReportLink.findUnique({
       where: { leaderId: leader.id },
       select: { expiresAt: true },
@@ -68,8 +74,11 @@ export class ReportsService {
     return { active: true, expiresAt: link.expiresAt.toISOString() };
   }
 
-  async mintLink(leaderId: unknown) {
-    const leader = await this.requireApprovedLeader(parseLeaderId(leaderId));
+  async mintLink(scope: string | undefined, leaderId: unknown) {
+    const leader = await this.requireApprovedLeader(
+      parseLeaderId(leaderId),
+      scope,
+    );
     const { token, tokenHash } = createSessionToken();
     const expiresAt = new Date(Date.now() + REPORT_LINK_TTL_MS);
     await this.prisma.leaderReportLink.upsert({
@@ -83,8 +92,11 @@ export class ReportsService {
     };
   }
 
-  async revokeLink(leaderId: unknown) {
-    const leader = await this.requireApprovedLeader(parseLeaderId(leaderId));
+  async revokeLink(scope: string | undefined, leaderId: unknown) {
+    const leader = await this.requireApprovedLeader(
+      parseLeaderId(leaderId),
+      scope,
+    );
     await this.prisma.leaderReportLink.deleteMany({
       where: { leaderId: leader.id },
     });
@@ -103,7 +115,7 @@ export class ReportsService {
   ) {
     const leaderId = await this.requireTokenLeader(token);
     await this.requireLedMeeting(leaderId, meetingId);
-    return this.dgroup.setAttendance(meetingId, body);
+    return this.dgroup.setAttendance(undefined, meetingId, body);
   }
 
   async updatePublicMeeting(
@@ -114,13 +126,13 @@ export class ReportsService {
     const leaderId = await this.requireTokenLeader(token);
     await this.requireLedMeeting(leaderId, meetingId);
     parseMeetingUpdate(body);
-    return this.dgroup.updateMeeting(meetingId, body);
+    return this.dgroup.updateMeeting(undefined, meetingId, body);
   }
 
   async startPublicGlc(token: unknown, memberId: string) {
     const leaderId = await this.requireTokenLeader(token);
     await this.requireReportPerson(leaderId, memberId);
-    return this.glc.start(memberId);
+    return this.glc.start(undefined, memberId);
   }
 
   async setPublicGlcAttended(
@@ -131,7 +143,7 @@ export class ReportsService {
   ) {
     const leaderId = await this.requireTokenLeader(token);
     await this.requireReportPerson(leaderId, memberId);
-    return this.glc.setAttended(memberId, sessionId, body);
+    return this.glc.setAttended(undefined, memberId, sessionId, body);
   }
 
   async searchPublicMembers(
@@ -144,7 +156,11 @@ export class ReportsService {
     if (id) {
       await this.requireLedMeeting(leaderId, id);
     }
-    const members = await this.dgroup.availableMembers(search, id || undefined);
+    const members = await this.dgroup.availableMembers(
+      undefined,
+      search,
+      id || undefined,
+    );
     return members.map((member) => ({
       id: member.id,
       firstName: member.firstName,
@@ -166,14 +182,24 @@ export class ReportsService {
     return this.createRosterRequest(leaderId, parsed);
   }
 
-  async createAdminRosterRequest(leaderId: unknown, body: unknown) {
-    const leader = await this.requireApprovedLeader(parseLeaderId(leaderId));
+  async createAdminRosterRequest(
+    scope: string | undefined,
+    leaderId: unknown,
+    body: unknown,
+  ) {
+    const leader = await this.requireApprovedLeader(
+      parseLeaderId(leaderId),
+      scope,
+    );
     return this.createRosterRequest(leader.id, parseRosterRequest(body));
   }
 
-  async listRosterRequests() {
+  async listRosterRequests(scope?: string) {
     const rows = await this.prisma.leaderRosterRequest.findMany({
-      where: { status: 'pending' },
+      where: {
+        status: 'pending',
+        ...(scope ? { leader: { branchId: scope } } : {}),
+      },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
@@ -196,12 +222,12 @@ export class ReportsService {
     }));
   }
 
-  async approveRosterRequest(requestId: string) {
-    const request = await this.requirePendingRequest(requestId);
+  async approveRosterRequest(scope: string | undefined, requestId: string) {
+    const request = await this.requirePendingRequest(requestId, scope);
     if (request.type === 'remove') {
-      await this.dgroup.unassign(request.meetingId, request.memberId);
+      await this.dgroup.unassign(scope, request.meetingId, request.memberId);
     } else {
-      await this.dgroup.assign(request.meetingId, {
+      await this.dgroup.assign(scope, request.meetingId, {
         memberId: request.memberId,
       });
     }
@@ -212,8 +238,8 @@ export class ReportsService {
     return { id: request.id, status: 'approved' as const };
   }
 
-  async denyRosterRequest(requestId: string) {
-    const request = await this.requirePendingRequest(requestId);
+  async denyRosterRequest(scope: string | undefined, requestId: string) {
+    const request = await this.requirePendingRequest(requestId, scope);
     await this.prisma.leaderRosterRequest.update({
       where: { id: request.id },
       data: { status: 'denied' },
@@ -373,19 +399,21 @@ export class ReportsService {
     };
   }
 
-  private async requireApprovedLeader(leaderId: string) {
+  private async requireApprovedLeader(leaderId: string, scope?: string) {
     const leader = await this.prisma.member.findUnique({
       where: { id: leaderId },
       select: {
         id: true,
         isDgroupLeader: true,
         status: true,
+        branchId: true,
       },
     });
     if (
       !leader ||
       !leader.isDgroupLeader ||
-      leader.status !== 'approved'
+      leader.status !== 'approved' ||
+      (scope && leader.branchId !== scope)
     ) {
       throw new NotFoundException('Dgroup leader not found');
     }
@@ -498,7 +526,7 @@ export class ReportsService {
     }
   }
 
-  private async requirePendingRequest(requestId: string) {
+  private async requirePendingRequest(requestId: string, scope?: string) {
     const id = requestId.trim();
     const request = await this.prisma.leaderRosterRequest.findUnique({
       where: { id },
@@ -508,9 +536,10 @@ export class ReportsService {
         status: true,
         meetingId: true,
         memberId: true,
+        leader: { select: { branchId: true } },
       },
     });
-    if (!request) {
+    if (!request || (scope && request.leader.branchId !== scope)) {
       throw new NotFoundException('Roster request not found');
     }
     if (request.status !== 'pending') {

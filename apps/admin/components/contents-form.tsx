@@ -15,6 +15,7 @@ import { cn } from "@repo/ui/lib/utils";
 import { ChipInput } from "@/components/chip-input";
 import type { SiteContent } from "@/lib/content";
 import type { SeriesItem } from "@/lib/series";
+import { useCanWrite } from "./write-access";
 
 const fieldClass =
   "border-input bg-white shadow-none focus-visible:border-ring";
@@ -26,6 +27,7 @@ export function ContentsForm({
   content: SiteContent;
   series: SeriesItem[];
 }) {
+  const canWrite = useCanWrite();
   const [latestSermon, setLatestSermon] = useState(content.latestSermon);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +147,7 @@ export function ContentsForm({
                 id="latest-sermon-url"
                 value={latestSermon}
                 placeholder="https://youtube.com/watch?v=..."
+                readOnly={!canWrite}
                 onChange={(event) => {
                   setLatestSermon(event.target.value);
                   setSaved(false);
@@ -160,9 +163,11 @@ export function ContentsForm({
             {saved ? (
               <p className="text-sm text-muted-foreground">Saved.</p>
             ) : null}
-            <Button type="button" disabled={saving} onClick={() => void save()}>
-              Save
-            </Button>
+            {canWrite ? (
+              <Button type="button" disabled={saving} onClick={() => void save()}>
+                Save
+              </Button>
+            ) : null}
           </CardContent>
         </Card>
         <Card className="h-full xl:col-span-2">
@@ -175,25 +180,38 @@ export function ContentsForm({
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <Label htmlFor="series-name">Series</Label>
-            <ChipInput
-              id="series-name"
-              values={seriesItems.map((item) => item.title)}
-              placeholder="Add a series"
-              className="min-h-28"
-              onAdd={async (title) => {
-                try {
-                  await addSeries(title);
-                } catch (err) {
-                  setSeriesError(
-                    err instanceof Error
-                      ? err.message
-                      : "Could not add the series.",
-                  );
-                  throw err;
-                }
-              }}
-              onRemove={(title) => removeSeries(title)}
-            />
+            {canWrite ? (
+              <ChipInput
+                id="series-name"
+                values={seriesItems.map((item) => item.title)}
+                placeholder="Add a series"
+                className="min-h-28"
+                onAdd={async (title) => {
+                  try {
+                    await addSeries(title);
+                  } catch (err) {
+                    setSeriesError(
+                      err instanceof Error
+                        ? err.message
+                        : "Could not add the series.",
+                    );
+                    throw err;
+                  }
+                }}
+                onRemove={(title) => removeSeries(title)}
+              />
+            ) : (
+              <div className="flex min-h-28 flex-wrap content-start items-start gap-1.5 rounded-md border border-input bg-white px-2 py-1.5">
+                {seriesItems.map((item) => (
+                  <span
+                    key={item.id}
+                    className="inline-flex items-center rounded-md border border-input bg-background px-2 py-0.5 text-xs font-medium"
+                  >
+                    {item.title}
+                  </span>
+                ))}
+              </div>
+            )}
             {seriesError ? (
               <p className="text-sm text-destructive" role="alert">
                 {seriesError}

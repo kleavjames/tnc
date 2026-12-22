@@ -39,6 +39,7 @@ import type {
   GlcAttendanceSession,
 } from "@/lib/glc-progress";
 import { toast } from "sonner";
+import { useCanWrite } from "./write-access";
 
 const ALL = "all";
 const MEMBER_COLUMN = "14rem";
@@ -299,6 +300,7 @@ function GlcCurriculumTable({
     attended: boolean,
   ) => void;
 }) {
+  const canWrite = useCanWrite();
   return (
     <div className="overflow-hidden rounded-md border bg-card">
       <div className="md:hidden">
@@ -345,7 +347,7 @@ function GlcCurriculumTable({
                       label: `S${session.number}`,
                       title: session.title,
                       checked: isAttended(member, session.id, overrides),
-                      disabled: savingKey === key,
+                      disabled: !canWrite || savingKey === key,
                       ariaLabel: `${memberName(member)}, ${session.title}`,
                       onCheckedChange: (value) =>
                         onAttended(member, session.id, value),
@@ -518,7 +520,7 @@ function GlcCurriculumTable({
                         <div className="flex justify-center">
                           <Checkbox
                             checked={checked}
-                            disabled={savingKey === key}
+                            disabled={!canWrite || savingKey === key}
                             aria-label={`${memberName(member)}, ${session.title}`}
                             onCheckedChange={(value) =>
                               onAttended(member, session.id, value === true)

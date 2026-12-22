@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -115,11 +116,14 @@ export class MembersService {
     private readonly telnyx: TelnyxService,
   ) {}
 
-  async list(query: {
-    status?: unknown;
-    branchId?: unknown;
-    search?: unknown;
-  }) {
+  async list(
+    scope: string | undefined,
+    query: {
+      status?: unknown;
+      branchId?: unknown;
+      search?: unknown;
+    },
+  ) {
     const filters = parseMemberFilters(query);
     const where: Prisma.MemberWhereInput = {};
     if (filters.status) {
@@ -127,6 +131,9 @@ export class MembersService {
     }
     if (filters.branchId) {
       where.branchId = filters.branchId;
+    }
+    if (scope) {
+      where.branchId = scope;
     }
     if (filters.search) {
       const contains = {
@@ -153,7 +160,7 @@ export class MembersService {
     return members.map((member) => toMember(member, curriculum));
   }
 
-  async get(id: string) {
+  async get(scope: string | undefined, id: string) {
     const [member, curriculum] = await Promise.all([
       this.prisma.member.findUnique({
         where: { id },
@@ -161,7 +168,7 @@ export class MembersService {
       }),
       this.curriculum(),
     ]);
-    if (!member) {
+    if (!member || (scope && member.branch.id !== scope)) {
       throw new NotFoundException('Member not found');
     }
     return toMember(member, curriculum);
@@ -207,13 +214,16 @@ export class MembersService {
   }
 
   /** Admin directory entry. Always an approved dgroup person, with no membership ID. */
-  async createAccepted(body: unknown) {
+  async createAccepted(scope: string | undefined, body: unknown) {
     const { dgroupMeetings, dgroupMeetingId, ...profile } =
       parseMemberCreate(body);
+    if (scope) {
+      profile.branchId = scope;
+    }
     await this.requireBranch(profile.branchId);
     await this.requireUniqueName(profile.firstName, profile.lastName);
     if (dgroupMeetingId) {
-      await this.requireJoinableMeeting(dgroupMeetingId);
+      await this.requireJoinableMeeting(dgroupMeetingId, scope);
     }
 
     const role = await this.prisma.role.findUnique({
@@ -242,8 +252,14 @@ export class MembersService {
     });
   }
 
-  async update(id: string, body: unknown) {
+  async update(scope: string | undefined, id: string, body: unknown) {
     const data = parseMemberUpdate(body);
+    await this.requireInScope(id, scope);
+    if (scope && data.branchId && data.branchId !== scope) {
+      throw new ForbiddenException(
+        'You cannot move a member to another branch',
+      );
+    }
     if (data.branchId) {
       await this.requireBranch(data.branchId);
     }
@@ -301,7 +317,8 @@ export class MembersService {
     }
   }
 
-  async approve(id: string) {
+  async approve(scope: string | undefined, id: string) {
+    await this.requireInScope(id, scope);
     try {
       const approved = await this.prisma.$transaction(async (tx) => {
         const current = await tx.member.findUnique({
@@ -372,7 +389,8 @@ export class MembersService {
     }
   }
 
-  async reject(id: string) {
+  async reject(scope: string | undefined, id: string) {
+    await this.requireInScope(id, scope);
     try {
       await this.prisma.member.delete({ where: { id } });
     } catch (error) {
@@ -381,7 +399,8 @@ export class MembersService {
     return { deleted: true as const };
   }
 
-  async remove(id: string) {
+  async remove(scope: string | undefined, id: string) {
+    await this.requireInScope(id, scope);
     try {
       await this.prisma.member.delete({ where: { id } });
     } catch (error) {
@@ -423,20 +442,37 @@ export class MembersService {
     }
   }
 
-  private async requireJoinableMeeting(meetingId: string) {
+  private async requireJoinableMeeting(meetingId: string, scope?: string) {
     const meeting = await this.prisma.dgroupMeeting.findUnique({
       where: { id: meetingId },
       select: {
         id: true,
-        leader: { select: { isDgroupLeader: true, status: true } },
+        leader: {
+          select: { isDgroupLeader: true, status: true, branchId: true },
+        },
       },
     });
     if (
       !meeting ||
       !meeting.leader.isDgroupLeader ||
-      meeting.leader.status !== 'approved'
+      meeting.leader.status !== 'approved' ||
+      (scope && meeting.leader.branchId !== scope)
     ) {
       throw new BadRequestException('dgroupMeetingId is invalid');
+    }
+  }
+
+  /** 404 when the member is missing or belongs to another branch than `scope`. */
+  private async requireInScope(id: string, scope: string | undefined) {
+    if (!scope) {
+      return;
+    }
+    const member = await this.prisma.member.findUnique({
+      where: { id },
+      select: { branchId: true },
+    });
+    if (!member || member.branchId !== scope) {
+      throw new NotFoundException('Member not found');
     }
   }
 

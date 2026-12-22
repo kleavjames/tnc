@@ -17,6 +17,7 @@ export const ACCESS_ROLES = [
   'coordinator',
   'finance',
   'manager',
+  'member',
 ] as const satisfies readonly AccessRole[];
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -48,15 +49,16 @@ type AccountRow = {
 export class AccountsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list() {
+  async list(scope: string | undefined) {
     const users = await this.prisma.user.findMany({
+      where: scope ? { member: { branchId: scope } } : undefined,
       select: accountSelect,
       orderBy: { createdAt: 'asc' },
     });
     return users.map(toAccount);
   }
 
-  async create(actor: AuthUser, body: unknown) {
+  async create(actor: AuthUser, scope: string | undefined, body: unknown) {
     const input = record(body);
     const memberId = requiredString(input.memberId, 'memberId');
     const role = parseRole(input.role);
@@ -64,9 +66,13 @@ export class AccountsService {
 
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
-      select: { membershipId: true, user: { select: { id: true } } },
+      select: {
+        membershipId: true,
+        branchId: true,
+        user: { select: { id: true } },
+      },
     });
-    if (!member) {
+    if (!member || (scope && member.branchId !== scope)) {
       throw new NotFoundException('Member not found');
     }
     if (!member.membershipId) {
@@ -94,7 +100,12 @@ export class AccountsService {
     }
   }
 
-  async update(actor: AuthUser, id: string, body: unknown) {
+  async update(
+    actor: AuthUser,
+    scope: string | undefined,
+    id: string,
+    body: unknown,
+  ) {
     const input = record(body);
     const role = input.role === undefined ? undefined : parseRole(input.role);
     const password =
@@ -103,7 +114,7 @@ export class AccountsService {
       throw new BadRequestException('Nothing to update');
     }
 
-    const target = await this.requireAccount(id);
+    const target = await this.requireAccount(id, scope);
     requireCanManage(actor, target.role);
     if (role !== undefined) {
       if (target.id === actor.id && role !== target.role) {
@@ -128,11 +139,11 @@ export class AccountsService {
     return toAccount(user);
   }
 
-  async remove(actor: AuthUser, id: string) {
+  async remove(actor: AuthUser, scope: string | undefined, id: string) {
     if (id === actor.id) {
       throw new BadRequestException('You cannot delete your own account');
     }
-    const target = await this.requireAccount(id);
+    const target = await this.requireAccount(id, scope);
     requireCanManage(actor, target.role);
     await this.prisma.user.delete({ where: { id } });
     return { deleted: true };
@@ -183,12 +194,12 @@ export class AccountsService {
     }
   }
 
-  private async requireAccount(id: string) {
+  private async requireAccount(id: string, scope: string | undefined) {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, role: true },
+      select: { id: true, role: true, member: { select: { branchId: true } } },
     });
-    if (!user) {
+    if (!user || (scope && user.member?.branchId !== scope)) {
       throw new NotFoundException('Account not found');
     }
     return user;

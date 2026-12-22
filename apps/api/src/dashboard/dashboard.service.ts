@@ -15,14 +15,15 @@ export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Approved-member totals overall and per branch, plus dgroup attendance for `year`. */
-  async stats(year = new Date().getFullYear()) {
+  async stats(scope?: string, year = new Date().getFullYear()) {
     const [branches, members, attendances] = await Promise.all([
       this.prisma.churchBranch.findMany({
+        where: scope ? { id: scope } : undefined,
         orderBy: { branch: 'asc' },
         select: { id: true, branch: true },
       }),
       this.prisma.member.findMany({
-        where: { status: 'approved' },
+        where: { status: 'approved', ...(scope ? { branchId: scope } : {}) },
         select: {
           branchId: true,
           isDgroupLeader: true,
@@ -37,6 +38,7 @@ export class DashboardService {
             gte: new Date(Date.UTC(year, 0, 1)),
             lt: new Date(Date.UTC(year + 1, 0, 1)),
           },
+          ...(scope ? { member: { branchId: scope } } : {}),
         },
         select: {
           date: true,

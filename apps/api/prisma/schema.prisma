@@ -36,6 +36,8 @@ enum AccessRole {
   coordinator
   finance
   manager
+  /// Mobile app only. Cannot sign in to the admin portal.
+  member
 }
 
 /// Admin login. Accounts are created from a member; legacy rows may have no member yet.

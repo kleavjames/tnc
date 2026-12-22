@@ -52,7 +52,7 @@ describe('DashboardService', () => {
         member('b2', { dgroupMeetingId: 'g1', membershipId: 'TNC-2' }),
       ],
       [],
-    ).stats(2026);
+    ).stats(undefined, 2026);
 
     expect(result.totals).toEqual({
       leaders: 1,
@@ -91,7 +91,7 @@ describe('DashboardService', () => {
         attendance('2026-01-12', 'm1', 'b1'),
         attendance('2026-02-02', 'm3', 'b2'),
       ],
-    ).stats(2026);
+    ).stats(undefined, 2026);
 
     expect(result.weeklyAttendance).toEqual([
       { week: '2026-01-05', b1: 2, b2: 1 },

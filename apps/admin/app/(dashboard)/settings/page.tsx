@@ -4,8 +4,9 @@ import { Separator } from "@repo/ui/components/separator";
 import { AccountsManager } from "../../../components/accounts-manager";
 import { MyAccountForm } from "../../../components/my-account-form";
 import { PushNotificationManager } from "../../../components/push-notification-manager";
-import { canManageAccounts } from "../../../lib/accounts";
+import { WriteAccessProvider } from "../../../components/write-access";
 import { listAccounts } from "../../../lib/list-accounts";
+import { can } from "../../../lib/permissions";
 import { readSession } from "../../../lib/session";
 
 export const metadata: Metadata = {
@@ -18,7 +19,9 @@ export default async function SettingsPage() {
     redirect("/api/auth/logout");
   }
   const { user } = result.session;
-  const accounts = canManageAccounts(user.role) ? await listAccounts() : null;
+  const accounts = can(user.role, "accounts", "read")
+    ? await listAccounts()
+    : null;
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
@@ -35,11 +38,13 @@ export default async function SettingsPage() {
       {accounts ? (
         <>
           <Separator />
-          <AccountsManager
-            accounts={accounts}
-            viewerId={user.id}
-            viewerRole={user.role}
-          />
+          <WriteAccessProvider canWrite={can(user.role, "accounts", "write")}>
+            <AccountsManager
+              accounts={accounts}
+              viewerId={user.id}
+              viewerRole={user.role}
+            />
+          </WriteAccessProvider>
         </>
       ) : null}
       <Separator />

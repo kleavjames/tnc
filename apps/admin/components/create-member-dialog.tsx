@@ -30,6 +30,7 @@ import {
 import { ChoiceGroup } from "@repo/ui/choice-group";
 import type { ChurchBranch } from "@/lib/church-branches";
 import { labelize } from "@/lib/member-display";
+import { useCanWrite } from "./write-access";
 
 const GENDERS = [
   { value: "male", label: "Male" },
@@ -122,6 +123,7 @@ export function CreateMemberDialog({
   onCreated?: (memberId: string) => void | Promise<void>;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [values, setValues] = React.useState<FormValues>(emptyForm);
   const [meeting, setMeeting] = React.useState<LeaderOption | null>(null);
   const [errors, setErrors] = React.useState<Errors>({});
@@ -269,7 +271,7 @@ export function CreateMemberDialog({
 
   return (
     <Dialog
-      open={open}
+      open={open && canWrite}
       onOpenChange={(next) => {
         if (submitting) {
           return;

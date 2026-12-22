@@ -46,6 +46,7 @@ import type {
   ReportMeeting,
   ReportPerson,
 } from "@/lib/reports";
+import { useCanWrite } from "./write-access";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
@@ -145,6 +146,7 @@ function MeetingReport({
   currentYear: number;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const year = defaultYear(currentYear);
   const months = monthsForYear(year);
   const columns = weekColumns(months);
@@ -206,12 +208,18 @@ function MeetingReport({
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex justify-end">
-        <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-          <PencilIcon />
-          Edit details
-        </Button>
-      </div>
+      {canWrite ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setEditing(true)}
+          >
+            <PencilIcon />
+            Edit details
+          </Button>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="text-sm text-destructive" role="alert">
@@ -229,9 +237,11 @@ function MeetingReport({
               {meetingHeaderMeta(meeting, year)}
             </p>
           </div>
-          <div className="border-b bg-primary/15 p-2">
-            <RosterSearch meeting={meeting} paths={paths} />
-          </div>
+          {canWrite ? (
+            <div className="border-b bg-primary/15 p-2">
+              <RosterSearch meeting={meeting} paths={paths} />
+            </div>
+          ) : null}
           <div className="flex flex-col gap-3 p-3">
             {people.map((person) => {
               const total = columns.length;
@@ -284,7 +294,7 @@ function MeetingReport({
                                   column.week,
                                   overrides,
                                 ),
-                                disabled: savingKey === key,
+                                disabled: !canWrite || savingKey === key,
                                 ariaLabel: `${memberName(person)}, ${monthName} week ${column.week.number}`,
                                 onCheckedChange: (attended) =>
                                   void setAttended(
@@ -332,21 +342,23 @@ function MeetingReport({
                 </TableHead>
               ))}
             </TableRow>
-            <TableRow className="hover:bg-transparent">
-              <TableHead
-                colSpan={2}
-                style={lockedColumn(nameWidth)}
-                className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
-              >
-                <RosterSearch meeting={meeting} paths={paths} />
-              </TableHead>
-              {columns.length > 0 ? (
+            {canWrite ? (
+              <TableRow className="hover:bg-transparent">
                 <TableHead
-                  colSpan={columns.length}
-                  className="border-b bg-primary/15"
-                />
-              ) : null}
-            </TableRow>
+                  colSpan={2}
+                  style={lockedColumn(nameWidth)}
+                  className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
+                >
+                  <RosterSearch meeting={meeting} paths={paths} />
+                </TableHead>
+                {columns.length > 0 ? (
+                  <TableHead
+                    colSpan={columns.length}
+                    className="border-b bg-primary/15"
+                  />
+                ) : null}
+              </TableRow>
+            ) : null}
             <TableRow className="hover:bg-transparent">
               <TableHead
                 style={lockedColumn(MEMBER_COLUMN)}
@@ -474,7 +486,7 @@ function MeetingReport({
                                 column.week,
                                 overrides,
                               )}
-                              disabled={savingKey === key}
+                              disabled={!canWrite || savingKey === key}
                               aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
                               onCheckedChange={(value) =>
                                 void setAttended(
@@ -683,6 +695,7 @@ function RemoveMemberButton({
   paths: LeaderReportPaths;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const pending = meeting.pendingRequests.some(
     (request) => request.type === "remove" && request.member.id === person.id,
   );
@@ -729,6 +742,10 @@ function RemoveMemberButton({
     return (
       <span className="text-xs text-muted-foreground">Waiting for admin</span>
     );
+  }
+
+  if (!canWrite) {
+    return null;
   }
 
   return (
@@ -923,6 +940,7 @@ function GlcReport({
   paths: LeaderReportPaths;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [overrides, setOverrides] = React.useState<
     Record<string, Record<string, boolean>>
   >({});
@@ -1067,7 +1085,7 @@ function GlcReport({
                             session.id,
                             overrides,
                           ),
-                          disabled: savingKey === key,
+                          disabled: !canWrite || savingKey === key,
                           ariaLabel: `${memberName(person)}, ${session.title}`,
                           onCheckedChange: (value) =>
                             void setAttended(person, session.id, value),
@@ -1242,7 +1260,7 @@ function GlcReport({
                                   session.id,
                                   overrides,
                                 )}
-                                disabled={savingKey === key}
+                                disabled={!canWrite || savingKey === key}
                                 aria-label={`${memberName(person)}, ${session.title}`}
                                 onCheckedChange={(value) =>
                                   void setAttended(
@@ -1286,14 +1304,16 @@ function GlcReport({
                   </p>
                 </div>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                disabled={startingId !== null}
-                onClick={() => void start(person)}
-              >
-                Start GLC
-              </Button>
+              {canWrite ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={startingId !== null}
+                  onClick={() => void start(person)}
+                >
+                  Start GLC
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -72,14 +72,14 @@ describe('BndcService', () => {
     const findMany = vi.fn();
     const bndc = service({ member: { findMany } });
 
-    await expect(bndc.availableMembers('')).resolves.toEqual([]);
-    await expect(bndc.availableMembers('   ')).resolves.toEqual([]);
+    await expect(bndc.availableMembers(undefined, '')).resolves.toEqual([]);
+    await expect(bndc.availableMembers(undefined, '   ')).resolves.toEqual([]);
     expect(findMany).not.toHaveBeenCalled();
   });
 
   it('searches approved members who are not already confirmed', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    await service({ member: { findMany } }).availableMembers(' ana ');
+    await service({ member: { findMany } }).availableMembers(undefined, ' ana ');
 
     const match = { contains: 'ana', mode: 'insensitive' };
     expect(findMany).toHaveBeenCalledWith({
@@ -119,7 +119,7 @@ describe('BndcService', () => {
           },
         }),
       ),
-    }).confirm({ memberId: 'm1' });
+    }).confirm(undefined, { memberId: 'm1' });
 
     expect(create).toHaveBeenCalledWith({
       data: { memberId: 'm1' },
@@ -132,7 +132,7 @@ describe('BndcService', () => {
     await expect(
       service({
         member: { findUnique: vi.fn().mockResolvedValue(null) },
-      }).confirm({ memberId: 'missing' }),
+      }).confirm(undefined, { memberId: 'missing' }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -142,7 +142,7 @@ describe('BndcService', () => {
         member: {
           findUnique: vi.fn().mockResolvedValue({ id: 'm1', status: 'pending' }),
         },
-      }).confirm({ memberId: 'm1' }),
+      }).confirm(undefined, { memberId: 'm1' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -160,7 +160,7 @@ describe('BndcService', () => {
             },
           }),
         ),
-      }).confirm({ memberId: 'm1' }),
+      }).confirm(undefined, { memberId: 'm1' }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -179,7 +179,7 @@ describe('BndcService', () => {
             },
           }),
         ),
-      }).confirm({ memberId: 'm1' }),
+      }).confirm(undefined, { memberId: 'm1' }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(create).not.toHaveBeenCalled();
   });
@@ -187,7 +187,7 @@ describe('BndcService', () => {
   it('removes a confirmation', async () => {
     const remove = vi.fn().mockResolvedValue({});
     await expect(
-      service({ bndcRegistration: { delete: remove } }).remove('m1'),
+      service({ bndcRegistration: { delete: remove } }).remove(undefined, 'm1'),
     ).resolves.toEqual({ deleted: true });
     expect(remove).toHaveBeenCalledWith({ where: { memberId: 'm1' } });
   });
@@ -198,7 +198,7 @@ describe('BndcService', () => {
         bndcRegistration: {
           delete: vi.fn().mockRejectedValue({ code: 'P2025' }),
         },
-      }).remove('m1'),
+      }).remove(undefined, 'm1'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 

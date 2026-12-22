@@ -25,6 +25,17 @@ export async function signIn(
     return { error: "Could not sign in. Try again." };
   }
 
+  if (response.status === 403) {
+    const body = (await response.json().catch(() => null)) as {
+      message?: unknown;
+    } | null;
+    return {
+      error:
+        typeof body?.message === "string"
+          ? body.message
+          : "This account cannot sign in to the admin portal.",
+    };
+  }
   if (!response.ok) {
     return { error: "Invalid username or password." };
   }

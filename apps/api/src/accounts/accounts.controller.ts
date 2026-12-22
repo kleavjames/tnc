@@ -12,45 +12,57 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, type AuthedRequest } from '../auth/auth.guard.js';
 import type { AuthUser } from '../auth/auth.service.js';
-import { Roles, RolesGuard } from '../auth/roles.guard.js';
+import {
+  AnySignedIn,
+  BranchScope,
+  Permission,
+  PermissionGuard,
+} from '../auth/permission.guard.js';
 import { AccountsService } from './accounts.service.js';
 
 @Controller('accounts')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, PermissionGuard)
+@Permission('accounts')
 export class AccountsController {
   constructor(private readonly accounts: AccountsService) {}
 
   @Patch('me')
+  @AnySignedIn()
   updateMe(@Req() request: AuthedRequest, @Body() body: unknown) {
     return this.accounts.updateMe(actor(request), body);
   }
 
   @Get()
-  @Roles('superadmin', 'admin')
-  list() {
-    return this.accounts.list();
+  list(@BranchScope() scope: string | undefined) {
+    return this.accounts.list(scope);
   }
 
   @Post()
-  @Roles('superadmin', 'admin')
-  create(@Req() request: AuthedRequest, @Body() body: unknown) {
-    return this.accounts.create(actor(request), body);
+  create(
+    @Req() request: AuthedRequest,
+    @BranchScope() scope: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.accounts.create(actor(request), scope, body);
   }
 
   @Patch(':id')
-  @Roles('superadmin', 'admin')
   update(
     @Req() request: AuthedRequest,
+    @BranchScope() scope: string | undefined,
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
-    return this.accounts.update(actor(request), id, body);
+    return this.accounts.update(actor(request), scope, id, body);
   }
 
   @Delete(':id')
-  @Roles('superadmin', 'admin')
-  remove(@Req() request: AuthedRequest, @Param('id') id: string) {
-    return this.accounts.remove(actor(request), id);
+  remove(
+    @Req() request: AuthedRequest,
+    @BranchScope() scope: string | undefined,
+    @Param('id') id: string,
+  ) {
+    return this.accounts.remove(actor(request), scope, id);
   }
 }
 
