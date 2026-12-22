@@ -281,7 +281,7 @@ export default function Home() {
                       href="https://m.me/pamela.sabesolmedo"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold !text-[#F2A72C] underline underline-offset-2 hover:!text-[#EAE7E2]"
+                      className="font-bold text-[#F2A72C]! underline underline-offset-2 hover:text-[#EAE7E2]!"
                     >
                       Pamela Pearl Olmedo
                     </a>{" "}
