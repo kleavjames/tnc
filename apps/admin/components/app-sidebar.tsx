@@ -4,72 +4,132 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileTextIcon,
-  FolderIcon,
-  LayoutDashboardIcon,
+  ChevronRightIcon,
   LayersIcon,
+  LayoutDashboardIcon,
+  LibraryBigIcon,
   LogOutIcon,
   SparklesIcon,
-  UserIcon,
-  LibraryBigIcon,
-  UserGroupIcon,
   TicketIcon,
-  ClipboardListIcon,
+  UsersIcon,
+  type LucideIcon,
 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@repo/ui/components/collapsible";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarSeparator,
 } from "@repo/ui/components/sidebar";
-import { cn } from "@repo/ui/lib/utils";
+import type { AccessRole } from "../lib/accounts";
+import { can, pageResource } from "../lib/permissions";
 import { BrandMark } from "./brand-mark";
 
-function sidebarNavItemClassName(isActive: boolean) {
-  return cn(
-    "rounded-md px-2 py-2.5 transition-colors group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0",
-    isActive
-      ? "bg-sidebar-primary text-sidebar-primary-foreground"
-      : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-  );
+type NavLink = { title: string; href: string; icon: LucideIcon };
+type NavSection = {
+  title: string;
+  icon: LucideIcon;
+  items: { title: string; href: string }[];
+};
+type NavGroup = { label?: string; items: (NavLink | NavSection)[] };
+
+const PENDING_ACTIONS_HREF = "/pending-actions";
+
+const activePrimaryClassName =
+  "data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground data-active:active:bg-sidebar-primary data-active:active:text-sidebar-primary-foreground";
+
+const menuButtonClassName = `h-10 ${activePrimaryClassName}`;
+const subButtonClassName = `h-9 ${activePrimaryClassName}`;
+
+const navGroups: NavGroup[] = [
+  {
+    items: [
+      { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
+      {
+        title: "Content",
+        icon: LayersIcon,
+        items: [
+          { title: "Resources", href: "/resources" },
+          { title: "Contents", href: "/contents" },
+        ],
+      },
+      {
+        title: "Membership",
+        icon: UsersIcon,
+        items: [
+          { title: "Members", href: "/members" },
+          { title: "Pending actions", href: PENDING_ACTIONS_HREF },
+        ],
+      },
+      {
+        title: "Reports",
+        icon: LibraryBigIcon,
+        items: [
+          { title: "GLC", href: "/glc" },
+          { title: "DGroups", href: "/dgroups" },
+        ],
+      },
+      {
+        title: "BNDC",
+        icon: TicketIcon,
+        items: [{ title: "Confirmed slots", href: "/bndc/confirmed-slots" }],
+      },
+    ],
+  },
+  {
+    label: "Profile",
+    items: [{ title: "Settings", href: "/settings", icon: SparklesIcon }],
+  },
+];
+
+function isActivePath(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-const sidebarNavButtonClassName =
-  "h-8 min-h-8 items-center bg-transparent p-0 shadow-none hover:bg-transparent active:bg-transparent data-active:bg-transparent data-active:font-medium data-active:text-inherit hover:text-inherit";
+function canOpen(role: AccessRole, href: string) {
+  const resource = pageResource(href);
+  return resource === null || can(role, resource, "read");
+}
 
-const sidebarProfileButtonClassName =
-  "h-auto min-h-0 items-center gap-2.5 bg-transparent p-0 shadow-none hover:bg-transparent active:bg-transparent hover:text-inherit";
+function visibleNavGroups(role: AccessRole): NavGroup[] {
+  return navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.flatMap((item): (NavLink | NavSection)[] => {
+        if (!("items" in item)) {
+          return canOpen(role, item.href) ? [item] : [];
+        }
+        const items = item.items.filter((sub) => canOpen(role, sub.href));
+        return items.length > 0 ? [{ ...item, items }] : [];
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+}
 
-const contentItems = [
-  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
-  { title: "Resources", href: "/resources", icon: FileTextIcon },
-  { title: "Contents", href: "/contents", icon: LayersIcon },
-  { title: "Members", href: "/members", icon: UserIcon },
-  { title: "GLC", href: "/glc", icon: LibraryBigIcon },
-  { title: "DGroups", href: "/dgroups", icon: UserGroupIcon },
-  { title: "BNDC", href: "/bndc", icon: TicketIcon },
-  { title: "Pending actions", href: "/pending-actions", icon: ClipboardListIcon },
-  // { title: "Media library", href: "/media", icon: FolderIcon },
-] as const;
-
-const churchItems = [
-  { title: "Settings", href: "/settings", icon: SparklesIcon },
-] as const;
-
-export function AppSidebar() {
+export function AppSidebar({ role }: { role: AccessRole }) {
   const pathname = usePathname();
   const [pendingCount, setPendingCount] = React.useState(0);
+  const groups = React.useMemo(() => visibleNavGroups(role), [role]);
+  const canSeePending = can(role, "pendingActions", "read");
 
   React.useEffect(() => {
+    if (!canSeePending) {
+      return;
+    }
     let cancelled = false;
     void fetch("/api/reports/roster-requests")
       .then(async (response) => {
@@ -87,13 +147,13 @@ export function AppSidebar() {
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [pathname, canSeePending]);
 
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
         <Link
-          href="/articles"
+          href="/dashboard"
           className="px-2 py-1.5 group-data-[collapsible=icon]:px-0"
         >
           <BrandMark className="group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>div]:hidden" />
@@ -101,96 +161,84 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Content</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu className="px-1 group-data-[collapsible=icon]:px-0">
-              {contentItems.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  pathname.startsWith(`${item.href}/`);
-
-                return (
-                  <SidebarMenuItem
-                    key={item.href}
-                    className={sidebarNavItemClassName(isActive)}
+        {groups.map((group) => (
+          <SidebarGroup key={group.label ?? "main"}>
+            {group.label ? (
+              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            ) : null}
+            <SidebarMenu className="gap-2">
+              {group.items.map((item) =>
+                "items" in item ? (
+                  <Collapsible
+                    key={item.title}
+                    defaultOpen={item.items.some((sub) =>
+                      isActivePath(pathname, sub.href),
+                    )}
+                    className="group/collapsible"
+                    render={<SidebarMenuItem />}
                   >
-                    <SidebarMenuButton
-                      isActive={isActive}
-                      tooltip={item.title}
-                      render={<Link href={item.href} />}
-                      className={sidebarNavButtonClassName}
+                    <CollapsibleTrigger
+                      render={
+                        <SidebarMenuButton
+                          tooltip={item.title}
+                          className={menuButtonClassName}
+                        />
+                      }
                     >
                       <item.icon />
-                      <span className="font-semibold">{item.title}</span>
-                    </SidebarMenuButton>
-                    {item.href === "/pending-actions" && pendingCount > 0 ? (
-                      <SidebarMenuBadge className="top-1/2! -translate-y-1/2! right-2 bg-sidebar-accent text-sidebar-accent-foreground">
-                        {pendingCount}
-                      </SidebarMenuBadge>
-                    ) : null}
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel>Church</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu className="px-1 group-data-[collapsible=icon]:px-0">
-              {churchItems.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  pathname.startsWith(`${item.href}/`);
-
-                return (
-                  <SidebarMenuItem
-                    key={item.href}
-                    className={sidebarNavItemClassName(isActive)}
-                  >
+                      <span>{item.title}</span>
+                      <ChevronRightIcon className="ml-auto transition-transform duration-200 group-data-open/collapsible:rotate-90" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <SidebarMenuSub className="mt-2 gap-2">
+                        {item.items.map((sub) => (
+                          <SidebarMenuSubItem key={sub.href}>
+                            <SidebarMenuSubButton
+                              className={subButtonClassName}
+                              isActive={isActivePath(pathname, sub.href)}
+                              render={<Link href={sub.href} />}
+                            >
+                              <span>{sub.title}</span>
+                            </SidebarMenuSubButton>
+                            {sub.href === PENDING_ACTIONS_HREF &&
+                            pendingCount > 0 ? (
+                              <SidebarMenuBadge className="top-1/2 -translate-y-1/2">
+                                {pendingCount}
+                              </SidebarMenuBadge>
+                            ) : null}
+                          </SidebarMenuSubItem>
+                        ))}
+                      </SidebarMenuSub>
+                    </CollapsibleContent>
+                  </Collapsible>
+                ) : (
+                  <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
-                      isActive={isActive}
+                      isActive={isActivePath(pathname, item.href)}
                       tooltip={item.title}
+                      className={menuButtonClassName}
                       render={<Link href={item.href} />}
-                      className={sidebarNavButtonClassName}
                     >
                       <item.icon />
                       <span>{item.title}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                );
-              })}
+                ),
+              )}
             </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarSeparator />
 
       <SidebarFooter>
-        <SidebarMenu className="px-1 group-data-[collapsible=icon]:px-0">
-          {/* <SidebarMenuItem className={sidebarNavItemClassName(false)}>
-            <SidebarMenuButton className={sidebarProfileButtonClassName}>
-              <Avatar className="shrink-0">
-                <AvatarFallback>MS</AvatarFallback>
-              </Avatar>
-              <div className="flex min-w-0 flex-col justify-center gap-0.5 leading-none">
-                <span className="truncate text-sm font-medium">
-                  Maria Santos
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  Media team
-                </span>
-              </div>
-            </SidebarMenuButton>
-          </SidebarMenuItem> */}
-          <SidebarMenuItem className={sidebarNavItemClassName(false)}>
+        <SidebarMenu>
+          <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Log out"
+              className={menuButtonClassName}
               render={<Link href="/api/auth/logout" prefetch={false} />}
-              className={sidebarNavButtonClassName}
             >
               <LogOutIcon />
               <span>Log out</span>

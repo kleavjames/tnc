@@ -26,7 +26,7 @@ describe('ReportsService', () => {
     const result = await service({
       member: { findUnique: vi.fn().mockResolvedValue(leader) },
       leaderReportLink: { upsert },
-    }).mintLink('leader1');
+    }).mintLink(undefined, 'leader1');
 
     expect(result.url).toMatch(/^http:\/\/localhost:3000\/report\/.+/);
     const token = result.url.split('/report/')[1] ?? '';
@@ -53,8 +53,8 @@ describe('ReportsService', () => {
       member: { findUnique: vi.fn().mockResolvedValue(leader) },
       leaderReportLink: { upsert },
     });
-    const first = await reports.mintLink('leader1');
-    const second = await reports.mintLink('leader1');
+    const first = await reports.mintLink(undefined, 'leader1');
+    const second = await reports.mintLink(undefined, 'leader1');
     expect(first.url).not.toBe(second.url);
     expect(upsert).toHaveBeenCalledTimes(2);
   });
@@ -65,7 +65,7 @@ describe('ReportsService', () => {
       service({
         member: { findUnique: vi.fn().mockResolvedValue(leader) },
         leaderReportLink: { deleteMany },
-      }).revokeLink('leader1'),
+      }).revokeLink(undefined, 'leader1'),
     ).resolves.toEqual({ revoked: true });
     expect(deleteMany).toHaveBeenCalledWith({ where: { leaderId: 'leader1' } });
   });
@@ -136,7 +136,7 @@ describe('ReportsService', () => {
         attended: true,
       }),
     ).resolves.toEqual({ attended: true });
-    expect(setAttendance).toHaveBeenCalledWith('meet1', {
+    expect(setAttendance).toHaveBeenCalledWith(undefined, 'meet1', {
       memberId: 'm2',
       date: '2026-12-01',
       attended: true,
@@ -162,7 +162,7 @@ describe('ReportsService', () => {
         { start },
       ).startPublicGlc('token', 'm2'),
     ).resolves.toEqual({ memberId: 'm2' });
-    expect(start).toHaveBeenCalledWith('m2');
+    expect(start).toHaveBeenCalledWith(undefined, 'm2');
   });
 
   it('keeps a roster request pending until admin approves it', async () => {
@@ -209,7 +209,7 @@ describe('ReportsService', () => {
     );
 
     await expect(
-      reports.createAdminRosterRequest('leader1', {
+      reports.createAdminRosterRequest(undefined, 'leader1', {
         meetingId: 'meet1',
         memberId: 'm2',
         type: 'add',
@@ -217,11 +217,13 @@ describe('ReportsService', () => {
     ).resolves.toMatchObject({ status: 'pending' });
     expect(assign).not.toHaveBeenCalled();
 
-    await expect(reports.approveRosterRequest('req1')).resolves.toEqual({
+    await expect(reports.approveRosterRequest(undefined, 'req1')).resolves.toEqual({
       id: 'req1',
       status: 'approved',
     });
-    expect(assign).toHaveBeenCalledWith('meet1', { memberId: 'm2' });
+    expect(assign).toHaveBeenCalledWith(undefined, 'meet1', {
+      memberId: 'm2',
+    });
   });
 
   it('denies a roster request without changing the roster', async () => {
@@ -242,7 +244,7 @@ describe('ReportsService', () => {
           },
         },
         { assign, unassign },
-      ).denyRosterRequest('req1'),
+      ).denyRosterRequest(undefined, 'req1'),
     ).resolves.toEqual({ id: 'req1', status: 'denied' });
     expect(assign).not.toHaveBeenCalled();
     expect(unassign).not.toHaveBeenCalled();
@@ -269,7 +271,7 @@ describe('ReportsService', () => {
           }),
         },
         leaderRosterRequest: { create },
-      }).createAdminRosterRequest('leader1', {
+      }).createAdminRosterRequest(undefined, 'leader1', {
         meetingId: 'meet1',
         memberId: 'm2',
         type: 'remove',
@@ -290,7 +292,7 @@ describe('ReportsService', () => {
     await expect(
       service({
         member: { findUnique: vi.fn().mockResolvedValue(leader) },
-      }).createAdminRosterRequest('leader1', {
+      }).createAdminRosterRequest(undefined, 'leader1', {
         meetingId: 'meet1',
         memberId: 'm2',
         type: 'remove',
@@ -321,7 +323,7 @@ describe('ReportsService', () => {
         leaderRosterRequest: {
           create: vi.fn().mockRejectedValue({ code: 'P2002' }),
         },
-      }).createAdminRosterRequest('leader1', {
+      }).createAdminRosterRequest(undefined, 'leader1', {
         meetingId: 'meet1',
         memberId: 'm2',
         type: 'invite',

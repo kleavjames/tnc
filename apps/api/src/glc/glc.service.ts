@@ -92,13 +92,14 @@ export type GlcProgressView = {
 export class GlcService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listAttendance(): Promise<GlcAttendanceView> {
+  async listAttendance(scope?: string): Promise<GlcAttendanceView> {
     const [levels, rows] = await Promise.all([
       this.prisma.glc.findMany({
         orderBy: { level: 'asc' },
         select: curriculumSelect,
       }) as Promise<CurriculumLevel[]>,
       this.prisma.glcProgress.findMany({
+        where: scope ? { member: { branchId: scope } } : undefined,
         select: {
           sessions: { select: { sessionId: true, attended: true } },
           member: {
@@ -139,7 +140,11 @@ export class GlcService {
     };
   }
 
-  async getProgress(memberId: string): Promise<GlcProgressView> {
+  async getProgress(
+    scope: string | undefined,
+    memberId: string,
+  ): Promise<GlcProgressView> {
+    await this.requireMemberInScope(memberId, scope);
     const progress = await this.findProgress(memberId);
     if (!progress) {
       throw new NotFoundException('GLC has not been started');
@@ -147,12 +152,15 @@ export class GlcService {
     return this.toView(progress);
   }
 
-  async start(memberId: string): Promise<GlcProgressView> {
+  async start(
+    scope: string | undefined,
+    memberId: string,
+  ): Promise<GlcProgressView> {
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
-      select: { id: true },
+      select: { id: true, branchId: true },
     });
-    if (!member) {
+    if (!member || (scope && member.branchId !== scope)) {
       throw new NotFoundException('Member not found');
     }
 
@@ -185,11 +193,13 @@ export class GlcService {
   }
 
   async setAttended(
+    scope: string | undefined,
     memberId: string,
     sessionId: string,
     body: unknown,
   ): Promise<GlcProgressView> {
     const attended = parseAttended(body);
+    await this.requireMemberInScope(memberId, scope);
     const progress = await this.prisma.glcProgress.findUnique({
       where: { memberId },
       select: { id: true },
@@ -212,10 +222,14 @@ export class GlcService {
       create: { progressId: progress.id, sessionId, attended },
       update: { attended },
     });
-    return this.getProgress(memberId);
+    return this.getProgress(scope, memberId);
   }
 
-  async remove(memberId: string): Promise<{ deleted: true }> {
+  async remove(
+    scope: string | undefined,
+    memberId: string,
+  ): Promise<{ deleted: true }> {
+    await this.requireMemberInScope(memberId, scope);
     try {
       await this.prisma.glcProgress.delete({ where: { memberId } });
     } catch (error) {
@@ -225,6 +239,23 @@ export class GlcService {
       throw error;
     }
     return { deleted: true };
+  }
+
+  /** 404 when the member is missing or belongs to another branch than `scope`. */
+  private async requireMemberInScope(
+    memberId: string,
+    scope: string | undefined,
+  ) {
+    if (!scope) {
+      return;
+    }
+    const member = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: { branchId: true },
+    });
+    if (!member || member.branchId !== scope) {
+      throw new NotFoundException('Member not found');
+    }
   }
 
   private async findProgress(memberId: string): Promise<ProgressRow | null> {

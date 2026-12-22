@@ -62,7 +62,7 @@ describe('DgroupService', () => {
         },
         dgroupMeeting: { create },
       }),
-    ).createMeeting({
+    ).createMeeting(undefined, {
       leaderId: ' m2 ',
       name: ' Youth ',
       description: ' Friday group ',
@@ -98,7 +98,7 @@ describe('DgroupService', () => {
       service({
         member: { findUnique: vi.fn().mockResolvedValue(null) },
         dgroupMeeting: { create },
-      }).createMeeting({
+      }).createMeeting(undefined, {
         leaderId: 'missing',
         name: 'Youth',
         days: ['friday'],
@@ -124,7 +124,7 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).updateMeeting('meet1', {
+      service(prisma).updateMeeting(undefined, 'meet1', {
         name: ' Youth ',
         description: ' Friday group ',
         days: ['friday', 'monday', 'friday'],
@@ -163,7 +163,7 @@ describe('DgroupService', () => {
           findUnique: vi.fn().mockResolvedValue(null),
           update,
         },
-      }).updateMeeting('missing', {
+      }).updateMeeting(undefined, 'missing', {
         name: 'Youth',
         days: ['friday'],
         time: '19:00',
@@ -180,14 +180,14 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).updateMeeting('meet1', {
+      service(prisma).updateMeeting(undefined, 'meet1', {
         name: 'Youth',
         days: ['friday'],
         time: '7pm',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service(prisma).updateMeeting('meet1', {
+      service(prisma).updateMeeting(undefined, 'meet1', {
         name: 'Youth',
         days: [],
         time: '19:00',
@@ -199,7 +199,7 @@ describe('DgroupService', () => {
 
   it('lists meetings by name when no leader is given', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    await service({ dgroupMeeting: { findMany } }).listMeetings('  ');
+    await service({ dgroupMeeting: { findMany } }).listMeetings(undefined, '  ');
 
     expect(findMany).toHaveBeenCalledWith({
       orderBy: { name: 'asc' },
@@ -299,7 +299,7 @@ describe('DgroupService', () => {
     });
 
     await expect(
-      dgroup.setAttendance('meet1', {
+      dgroup.setAttendance(undefined, 'meet1', {
         memberId: 'leader',
         date: '2026-12-10',
         attended: true,
@@ -337,7 +337,7 @@ describe('DgroupService', () => {
       dgroupAttendance: { deleteMany },
     });
 
-    await dgroup.setAttendance('meet1', {
+    await dgroup.setAttendance(undefined, 'meet1', {
       memberId: 'm2',
       date: '2026-12-10',
       attended: false,
@@ -367,12 +367,12 @@ describe('DgroupService', () => {
       dgroupAttendance: { upsert, deleteMany },
     });
 
-    await dgroup.setAttendance('meet1', {
+    await dgroup.setAttendance(undefined, 'meet1', {
       memberId: 'leader',
       date: '2026-12-31',
       attended: true,
     });
-    await dgroup.setAttendance('meet1', {
+    await dgroup.setAttendance(undefined, 'meet1', {
       memberId: 'leader',
       date: '2027-02-28',
       attended: false,
@@ -410,7 +410,7 @@ describe('DgroupService', () => {
     });
 
     await expect(
-      dgroup.setAttendance('meet1', {
+      dgroup.setAttendance(undefined, 'meet1', {
         memberId: 'stranger',
         date: '2026-12-08',
         attended: true,
@@ -444,7 +444,7 @@ describe('DgroupService', () => {
     const findUnique = vi.fn().mockResolvedValue({ dgroupMeeting: attended });
 
     await expect(
-      service({ member: { findUnique } }).attendedMeeting(' m2 '),
+      service({ member: { findUnique } }).attendedMeeting(undefined, ' m2 '),
     ).resolves.toEqual(attended);
     expect(findUnique).toHaveBeenCalledWith({
       where: { id: 'm2' },
@@ -471,7 +471,7 @@ describe('DgroupService', () => {
     const findUnique = vi.fn().mockResolvedValue({ dgroupMeeting: null });
 
     await expect(
-      service({ member: { findUnique } }).attendedMeeting('m2'),
+      service({ member: { findUnique } }).attendedMeeting(undefined, 'm2'),
     ).resolves.toBeNull();
   });
 
@@ -479,17 +479,17 @@ describe('DgroupService', () => {
     const findUnique = vi.fn().mockResolvedValue(null);
 
     await expect(
-      service({ member: { findUnique } }).attendedMeeting('missing'),
+      service({ member: { findUnique } }).attendedMeeting(undefined, 'missing'),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
-      service({ member: { findUnique } }).attendedMeeting('  '),
+      service({ member: { findUnique } }).attendedMeeting(undefined, '  '),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('lists the meetings one leader runs, with attendees', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    await service({ dgroupMeeting: { findMany } }).listMeetings(' leader ');
+    await service({ dgroupMeeting: { findMany } }).listMeetings(undefined, ' leader ');
 
     expect(findMany).toHaveBeenCalledWith({
       where: { leaderId: 'leader' },
@@ -591,14 +591,16 @@ describe('DgroupService', () => {
     const findMany = vi.fn();
     const dgroup = service({ member: { findMany } });
 
-    await expect(dgroup.availableMembers('')).resolves.toEqual([]);
-    await expect(dgroup.availableMembers('   ')).resolves.toEqual([]);
+    await expect(dgroup.availableMembers(undefined, '')).resolves.toEqual([]);
+    await expect(dgroup.availableMembers(undefined, '   ')).resolves.toEqual(
+      [],
+    );
     expect(findMany).not.toHaveBeenCalled();
   });
 
   it('searches approved members who are not attending a dgroup and have no pending invite', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    await service({ member: { findMany } }).availableMembers(' ana ');
+    await service({ member: { findMany } }).availableMembers(undefined, ' ana ');
 
     const match = { contains: 'ana', mode: 'insensitive' };
     expect(findMany).toHaveBeenCalledWith({
@@ -631,7 +633,7 @@ describe('DgroupService', () => {
     await service({
       member: { findMany },
       dgroupMeeting: { findUnique },
-    }).availableMembers('ana', ' meet1 ');
+    }).availableMembers(undefined, 'ana', ' meet1 ');
 
     const match = { contains: 'ana', mode: 'insensitive' };
     expect(findUnique).toHaveBeenCalledWith({
@@ -665,7 +667,7 @@ describe('DgroupService', () => {
 
   it('assigns a free member without creating an invitation', async () => {
     const prisma = assignPrisma();
-    const result = await service(prisma).assign('meet1', { memberId: ' m2 ' });
+    const result = await service(prisma).assign(undefined, 'meet1', { memberId: ' m2 ' });
 
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
       where: {
@@ -688,7 +690,7 @@ describe('DgroupService', () => {
   it('rejects an assign when the meeting is missing', async () => {
     const prisma = assignPrisma(availableMember, null);
     await expect(
-      service(prisma).assign('missing', { memberId: 'm2' }),
+      service(prisma).assign(undefined, 'missing', { memberId: 'm2' }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
   });
@@ -696,7 +698,7 @@ describe('DgroupService', () => {
   it('rejects an assign when the member is missing', async () => {
     const prisma = assignPrisma(null);
     await expect(
-      service(prisma).assign('meet1', { memberId: 'm2' }),
+      service(prisma).assign(undefined, 'meet1', { memberId: 'm2' }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
   });
@@ -723,7 +725,7 @@ describe('DgroupService', () => {
     async (_label, member, message) => {
       const prisma = assignPrisma(member);
       await expect(
-        service(prisma).assign('meet1', { memberId: 'm2' }),
+        service(prisma).assign(undefined, 'meet1', { memberId: 'm2' }),
       ).rejects.toThrow(message);
       expect(prisma.member.updateMany).not.toHaveBeenCalled();
     },
@@ -736,7 +738,7 @@ describe('DgroupService', () => {
     });
 
     await expect(
-      service(prisma).assign('meet1', { memberId: 'm2' }),
+      service(prisma).assign(undefined, 'meet1', { memberId: 'm2' }),
     ).resolves.toEqual({
       id: 'm2',
       firstName: 'Ana',
@@ -758,7 +760,7 @@ describe('DgroupService', () => {
     const prisma = assignPrisma();
     prisma.member.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      service(prisma).assign('meet1', { memberId: 'm2' }),
+      service(prisma).assign(undefined, 'meet1', { memberId: 'm2' }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -771,7 +773,7 @@ describe('DgroupService', () => {
     });
     const prisma = assignPrisma();
     prisma.dgroupInvitation.create = create;
-    const result = await service(prisma).invite('meet1', { memberId: 'm2' });
+    const result = await service(prisma).invite(undefined, 'meet1', { memberId: 'm2' });
 
     expect(create).toHaveBeenCalledWith({
       data: { meetingId: 'meet1', memberId: 'm2', status: 'pending' },
@@ -806,7 +808,7 @@ describe('DgroupService', () => {
       dgroupInvitation: { create },
     };
 
-    const result = await service(prisma).requestPending('meet1', {
+    const result = await service(prisma).requestPending(undefined, 'meet1', {
       memberId: ' m2 ',
     });
 
@@ -863,10 +865,10 @@ describe('DgroupService', () => {
       };
 
       await expect(
-        service(prisma).requestPending('meet1', { memberId: 'm2' }),
+        service(prisma).requestPending(undefined, 'meet1', { memberId: 'm2' }),
       ).rejects.toBeInstanceOf(error);
       await expect(
-        service(prisma).requestPending('meet1', { memberId: 'm2' }),
+        service(prisma).requestPending(undefined, 'meet1', { memberId: 'm2' }),
       ).rejects.toThrow(message);
       expect(create).not.toHaveBeenCalled();
     },
@@ -886,7 +888,7 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).requestPending('meet1', { memberId: 'm2' }),
+      service(prisma).requestPending(undefined, 'meet1', { memberId: 'm2' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.member.findUnique).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
@@ -898,7 +900,7 @@ describe('DgroupService', () => {
       .fn()
       .mockRejectedValue({ code: 'P2002' });
     await expect(
-      service(prisma).invite('meet1', { memberId: 'm2' }),
+      service(prisma).invite(undefined, 'meet1', { memberId: 'm2' }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
   });
@@ -920,7 +922,7 @@ describe('DgroupService', () => {
       },
     });
 
-    const result = await service(prisma).accept('inv1');
+    const result = await service(prisma).accept(undefined, 'inv1');
 
     expect(prisma.dgroupInvitation.updateMany).toHaveBeenCalledWith({
       where: { id: 'inv1', status: 'pending' },
@@ -955,7 +957,7 @@ describe('DgroupService', () => {
       },
     });
 
-    await expect(service(prisma).accept('inv1')).rejects.toBeInstanceOf(
+    await expect(service(prisma).accept(undefined, 'inv1')).rejects.toBeInstanceOf(
       ConflictException,
     );
     expect(prisma.dgroupInvitation.updateMany).not.toHaveBeenCalled();
@@ -976,7 +978,7 @@ describe('DgroupService', () => {
       member: { updateMany: vi.fn() },
     });
 
-    const result = await service(prisma).reject('inv1');
+    const result = await service(prisma).reject(undefined, 'inv1');
 
     expect(prisma.dgroupInvitation.updateMany).toHaveBeenCalledWith({
       where: { id: 'inv1', status: 'pending' },
@@ -1000,10 +1002,10 @@ describe('DgroupService', () => {
     });
     const dgroup = service(prisma);
 
-    await expect(dgroup.accept('inv1')).rejects.toBeInstanceOf(
+    await expect(dgroup.accept(undefined, 'inv1')).rejects.toBeInstanceOf(
       ConflictException,
     );
-    await expect(dgroup.reject('inv1')).rejects.toBeInstanceOf(
+    await expect(dgroup.reject(undefined, 'inv1')).rejects.toBeInstanceOf(
       ConflictException,
     );
     expect(prisma.dgroupInvitation.updateMany).not.toHaveBeenCalled();
@@ -1017,10 +1019,10 @@ describe('DgroupService', () => {
     });
     const dgroup = service(prisma);
 
-    await expect(dgroup.accept('missing')).rejects.toBeInstanceOf(
+    await expect(dgroup.accept(undefined, 'missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    await expect(dgroup.reject('missing')).rejects.toBeInstanceOf(
+    await expect(dgroup.reject(undefined, 'missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -1034,7 +1036,7 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).moveMember('meet1', 'm2', { meetingId: ' meet2 ' }),
+      service(prisma).moveMember(undefined, 'meet1', 'm2', { meetingId: ' meet2 ' }),
     ).resolves.toEqual({ moved: true });
     expect(prisma.dgroupMeeting.findUnique).toHaveBeenCalledWith({
       where: { id: 'meet2' },
@@ -1059,7 +1061,7 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).moveMember('meet1', 'm2', { meetingId: 'meet2' }),
+      service(prisma).moveMember(undefined, 'meet1', 'm2', { meetingId: 'meet2' }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.member.updateMany).toHaveBeenCalled();
   });
@@ -1076,10 +1078,10 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).moveMember('meet1', 'm2', { meetingId: 'meet1' }),
+      service(prisma).moveMember(undefined, 'meet1', 'm2', { meetingId: 'meet1' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service(prisma).moveMember('meet1', 'm2', { meetingId: 'meet2' }),
+      service(prisma).moveMember(undefined, 'meet1', 'm2', { meetingId: 'meet2' }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(updateMany).not.toHaveBeenCalled();
     expect(findUnique).toHaveBeenCalledTimes(1);
@@ -1091,7 +1093,7 @@ describe('DgroupService', () => {
       member: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
 
-    await expect(service(prisma).unassign('meet1', 'm2')).resolves.toEqual({
+    await expect(service(prisma).unassign(undefined, 'meet1', 'm2')).resolves.toEqual({
       removed: true,
     });
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
@@ -1107,7 +1109,7 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).unassign('missing', 'm2'),
+      service(prisma).unassign(undefined, 'missing', 'm2'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.member.updateMany).not.toHaveBeenCalled();
   });
@@ -1120,7 +1122,7 @@ describe('DgroupService', () => {
       },
     };
 
-    await expect(service(prisma).deleteMeeting('meet1')).resolves.toEqual({
+    await expect(service(prisma).deleteMeeting(undefined, 'meet1')).resolves.toEqual({
       deleted: true,
     });
     expect(prisma.dgroupMeeting.deleteMany).toHaveBeenCalledWith({
@@ -1136,7 +1138,7 @@ describe('DgroupService', () => {
       },
     };
 
-    await expect(service(prisma).deleteMeeting('meet1')).rejects.toThrow(
+    await expect(service(prisma).deleteMeeting(undefined, 'meet1')).rejects.toThrow(
       'This meeting still has members. Remove them before deleting it.',
     );
     expect(prisma.dgroupMeeting.deleteMany).toHaveBeenCalledWith({
@@ -1153,7 +1155,7 @@ describe('DgroupService', () => {
     };
 
     await expect(
-      service(prisma).deleteMeeting('missing'),
+      service(prisma).deleteMeeting(undefined, 'missing'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.dgroupMeeting.deleteMany).not.toHaveBeenCalled();
   });
@@ -1164,7 +1166,7 @@ describe('DgroupService', () => {
       member: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     };
 
-    await expect(service(prisma).unassign('meet1', 'm2')).rejects.toThrow(
+    await expect(service(prisma).unassign(undefined, 'meet1', 'm2')).rejects.toThrow(
       'This member is not in this meeting.',
     );
     expect(prisma.member.updateMany).toHaveBeenCalledWith({

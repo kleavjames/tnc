@@ -65,6 +65,7 @@ import {
   type ArticleType,
 } from "../lib/articles";
 import { presignDownload } from "../lib/storage";
+import { useCanWrite } from "./write-access";
 
 type TypeFilter = "all" | ArticleType;
 type ViewMode = "list" | "covers";
@@ -164,6 +165,7 @@ const STATUS_LABELS: Record<Article["articleStatus"], string> = {
 
 function ResourceActions({ article }: { article: Article }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -230,14 +232,16 @@ function ResourceActions({ article }: { article: Article }) {
             <DropdownMenuItem
               onClick={() => router.push(`/resources/${article.id}`)}
             >
-              Edit
+              {canWrite ? "Edit" : "View"}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setConfirmOpen(true)}
-            >
-              Delete
-            </DropdownMenuItem>
+            {canWrite ? (
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setConfirmOpen(true)}
+              >
+                Delete
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -285,6 +289,7 @@ function filterResources(
 }
 
 export function ResourcesView({ articles }: { articles: Article[] }) {
+  const canWrite = useCanWrite();
   const [type, setType] = React.useState<TypeFilter>("all");
   const [view, setView] = React.useState<ViewMode>("list");
   const [query, setQuery] = React.useState("");
@@ -349,14 +354,16 @@ export function ResourcesView({ articles }: { articles: Article[] }) {
           <h1 className="text-3xl font-bold tracking-tight">Resources</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            size="lg"
-            nativeButton={false}
-            render={<Link href="/resources/new" />}
-          >
-            <PlusIcon data-icon="inline-start" />
-            New article
-          </Button>
+          {canWrite ? (
+            <Button
+              size="lg"
+              nativeButton={false}
+              render={<Link href="/resources/new" />}
+            >
+              <PlusIcon data-icon="inline-start" />
+              New article
+            </Button>
+          ) : null}
           <ToggleGroup
             variant="outline"
             spacing={0}

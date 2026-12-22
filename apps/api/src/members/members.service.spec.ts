@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { MembersService } from './members.service.js';
@@ -209,7 +210,11 @@ describe('MembersService', () => {
         member: { findFirst: vi.fn().mockResolvedValue(null), create },
         dgroupInvitation: { create: invite },
       }),
-    ).createAccepted({ ...body, membershipType: 'member', status: 'pending' });
+    ).createAccepted(undefined, {
+      ...body,
+      membershipType: 'member',
+      status: 'pending',
+    });
 
     const { data } = create.mock.calls[0][0];
     expect(data.status).toBe('approved');
@@ -246,7 +251,7 @@ describe('MembersService', () => {
         },
         dgroupInvitation: { create: invite },
       }),
-    ).createAccepted({ ...body, dgroupMeetingId: ' meet1 ' });
+    ).createAccepted(undefined, { ...body, dgroupMeetingId: ' meet1 ' });
 
     expect(create.mock.calls[0][0].data.dgroupMeetingId).toBe('meet1');
     expect(create.mock.calls[0][0].data.membershipId).toBeUndefined();
@@ -266,7 +271,7 @@ describe('MembersService', () => {
         member: { findFirst: vi.fn().mockResolvedValue(null), create },
         dgroupInvitation: { create: vi.fn() },
       }),
-    ).createAccepted({
+    ).createAccepted(undefined, {
       ...body,
       isDgroupLeader: true,
       dgroupMeetings: [{ name: 'Youth', days: ['friday'], time: '19:00' }],
@@ -316,6 +321,7 @@ describe('MembersService', () => {
       $queryRaw: queryRaw,
     };
     const member = await service(withTransaction(prisma), { sendSms }).approve(
+      undefined,
       'm1',
     );
 
@@ -356,6 +362,7 @@ describe('MembersService', () => {
       $queryRaw: queryRaw,
     };
     const member = await service(withTransaction(prisma), { sendSms }).approve(
+      undefined,
       'm1',
     );
 
@@ -396,6 +403,7 @@ describe('MembersService', () => {
     };
 
     const member = await service(withTransaction(prisma), { sendSms }).approve(
+      undefined,
       'm1',
     );
 
@@ -431,7 +439,10 @@ describe('MembersService', () => {
       $queryRaw: vi.fn(),
     };
 
-    await service(withTransaction(prisma), { sendSms }).approve('m1');
+    await service(withTransaction(prisma), { sendSms }).approve(
+      undefined,
+      'm1',
+    );
 
     expect(sendSms).not.toHaveBeenCalled();
   });
@@ -457,6 +468,7 @@ describe('MembersService', () => {
     };
 
     const member = await service(withTransaction(prisma), { sendSms }).approve(
+      undefined,
       'm1',
     );
 
@@ -487,7 +499,7 @@ describe('MembersService', () => {
 
     const member = await service(withTransaction(prisma), {
       sendSms: vi.fn().mockResolvedValue({}),
-    }).approve('m1');
+    }).approve(undefined, 'm1');
 
     expect(invitation.updateMany).toHaveBeenCalledWith({
       where: { id: 'inv1', status: 'pending' },
@@ -528,7 +540,7 @@ describe('MembersService', () => {
 
     await service(withTransaction(prisma), {
       sendSms: vi.fn().mockResolvedValue({}),
-    }).approve('m1');
+    }).approve(undefined, 'm1');
 
     expect(invitation.updateMany).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
@@ -561,6 +573,7 @@ describe('MembersService', () => {
     };
 
     const member = await service(withTransaction(prisma), { sendSms }).update(
+      undefined,
       'm1',
       { membershipType: 'member' },
     );
@@ -601,6 +614,7 @@ describe('MembersService', () => {
     };
 
     const member = await service(withTransaction(prisma), { sendSms }).update(
+      undefined,
       'm1',
       { membershipType: 'member' },
     );
@@ -622,7 +636,7 @@ describe('MembersService', () => {
     const result = await service(
       { member: { delete: deleteMember } },
       { sendSms },
-    ).reject('m1');
+    ).reject(undefined, 'm1');
 
     expect(deleteMember).toHaveBeenCalledWith({ where: { id: 'm1' } });
     expect(sendSms).not.toHaveBeenCalled();
@@ -631,7 +645,7 @@ describe('MembersService', () => {
 
   it('filters the list by status and search', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    await service({ member: { findMany } }).list({
+    await service({ member: { findMany } }).list(undefined, {
       status: 'pending',
       search: 'mar',
     });
@@ -680,7 +694,7 @@ describe('MembersService', () => {
     const [member] = await service({
       member: { findMany },
       glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
-    }).list({ status: 'approved' });
+    }).list(undefined, { status: 'approved' });
 
     expect(member?.dgroupMeeting?.leader).toEqual({
       firstName: 'Ana',
@@ -705,7 +719,7 @@ describe('MembersService', () => {
       },
     ]);
 
-    const [member] = await service({ member: { findMany } }).list({
+    const [member] = await service({ member: { findMany } }).list(undefined, {
       status: 'approved',
     });
 
@@ -732,7 +746,7 @@ describe('MembersService', () => {
       },
     ]);
 
-    const members = await service({ member: { findMany } }).list({
+    const members = await service({ member: { findMany } }).list(undefined, {
       status: 'approved',
     });
 
@@ -767,7 +781,7 @@ describe('MembersService', () => {
     const member = await service({
       member: { findUnique },
       glc: { findMany: vi.fn().mockResolvedValue(curriculum) },
-    }).get('m1');
+    }).get(undefined, 'm1');
 
     expect(member.glc).toEqual({
       completed: true,
@@ -788,7 +802,7 @@ describe('MembersService', () => {
     const member = await service({
       member: { findUnique },
       glc: { findMany: vi.fn().mockResolvedValue([]) },
-    }).get('m1');
+    }).get(undefined, 'm1');
 
     expect(member.glc).toBeNull();
   });
@@ -804,11 +818,88 @@ describe('MembersService', () => {
     };
     const members = service(withTransaction(prisma));
 
-    await expect(members.get('x')).rejects.toBeInstanceOf(NotFoundException);
-    await expect(members.approve('x')).rejects.toBeInstanceOf(
+    await expect(members.get(undefined, 'x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    await expect(members.reject('x')).rejects.toBeInstanceOf(NotFoundException);
-    await expect(members.remove('x')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(members.approve(undefined, 'x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(members.reject(undefined, 'x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(members.remove(undefined, 'x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('limits the list to the branch scope', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ member: { findMany } }).list('b-a', { branchId: 'b-b' });
+
+    expect(findMany.mock.calls[0][0].where.branchId).toBe('b-a');
+  });
+
+  it('hides a member from another branch', async () => {
+    const update = vi.fn();
+    const deleteMember = vi.fn();
+    const members = service(
+      withTransaction({
+        member: {
+          findUnique: vi.fn().mockResolvedValue({
+            ...approvedRow,
+            branchId: 'b-b',
+            branch: { id: 'b-b', name: 'TNC', branch: 'B' },
+          }),
+          update,
+          delete: deleteMember,
+        },
+      }),
+    );
+
+    await expect(members.get('b-a', 'm1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
+      members.update('b-a', 'm1', { firstName: 'Ana' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(members.approve('b-a', 'm1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(members.remove('b-a', 'm1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(update).not.toHaveBeenCalled();
+    expect(deleteMember).not.toHaveBeenCalled();
+  });
+
+  it('refuses to move a member to another branch', async () => {
+    const update = vi.fn();
+    const members = service({
+      member: {
+        findUnique: vi.fn().mockResolvedValue({ branchId: 'b-a' }),
+        update,
+      },
+    });
+
+    await expect(
+      members.update('b-a', 'm1', { branchId: 'b-b' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('creates an admin entry in the admin branch', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'm1' });
+    const churchBranch = {
+      findUnique: vi.fn().mockResolvedValue({ id: 'b-a' }),
+    };
+    await service(
+      withTransaction({
+        churchBranch,
+        role: { findUnique: vi.fn().mockResolvedValue(null) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+      }),
+    ).createAccepted('b-a', { ...body, branchId: 'b-b' });
+
+    expect(create.mock.calls[0][0].data.branchId).toBe('b-a');
   });
 });

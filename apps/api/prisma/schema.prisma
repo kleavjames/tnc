@@ -30,10 +30,24 @@ enum ArticleLanguage {
   cebuano
 }
 
+enum AccessRole {
+  superadmin
+  admin
+  coordinator
+  finance
+  editor
+  /// Mobile app only. Cannot sign in to the admin portal.
+  member
+}
+
+/// Admin login. Accounts are created from a member; legacy rows may have no member yet.
 model User {
   id                String             @id @default(cuid())
   username          String             @unique
   passwordHash      String
+  role              AccessRole         @default(coordinator)
+  memberId          String?            @unique
+  member            Member?            @relation(fields: [memberId], references: [id], onDelete: Cascade)
   sessions          Session[]
   pushSubscriptions PushSubscription[]
   createdAt         DateTime           @default(now())
@@ -362,6 +376,8 @@ model Member {
   leaderRosterRequests LeaderRosterRequest[] @relation("LeaderRosterRequests")
   /// Roster requests that name this member.
   rosterRequestsAbout LeaderRosterRequest[] @relation("RosterRequestMember")
+  /// Admin login created from this member.
+  user            User?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 

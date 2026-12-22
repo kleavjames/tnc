@@ -61,6 +61,7 @@ import {
   presignDownload,
   uploadFile,
 } from "../lib/storage";
+import { useCanWrite } from "./write-access";
 
 const STORAGE_KEY = "tnc.article-draft";
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
@@ -324,6 +325,7 @@ export function ArticleEditor({
   article?: EditorArticle;
   series?: SeriesItem[];
 }) {
+  const canWrite = useCanWrite();
   const localesRef = useRef<Record<ArticleLanguage, LocaleDraft>>(
     article ? localesFromArticle(article) : blankLocales(),
   );
@@ -879,36 +881,38 @@ export function ArticleEditor({
             </span>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="bg-card"
-            disabled={saving}
-            onClick={() => void saveDraft()}
-          >
-            {draft.articleStatus === "published" ? "Save" : "Save as draft"}
-          </Button>
-          <Button
-            type="button"
-            className="px-4 font-semibold tracking-wide uppercase"
-            disabled={saving || draft.articleStatus === "published"}
-            onClick={() => void publish()}
-          >
-            Publish
-          </Button>
-          {draft.articleStatus === "published" && draft.localeSaved ? (
+        {canWrite ? (
+          <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="outline"
               className="bg-card"
               disabled={saving}
-              onClick={() => void unpublish()}
+              onClick={() => void saveDraft()}
             >
-              Unpublish
+              {draft.articleStatus === "published" ? "Save" : "Save as draft"}
             </Button>
-          ) : null}
-        </div>
+            <Button
+              type="button"
+              className="px-4 font-semibold tracking-wide uppercase"
+              disabled={saving || draft.articleStatus === "published"}
+              onClick={() => void publish()}
+            >
+              Publish
+            </Button>
+            {draft.articleStatus === "published" && draft.localeSaved ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="bg-card"
+                disabled={saving}
+                onClick={() => void unpublish()}
+              >
+                Unpublish
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       <div className="grid items-start gap-5 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -940,6 +944,7 @@ export function ArticleEditor({
                 <input
                   id="article-title"
                   value={draft.title}
+                  readOnly={!canWrite}
                   onChange={(event) => update("title", event.target.value)}
                   placeholder="Article title"
                   className="w-full rounded-md border border-input bg-white px-3 py-2 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-3xl"
@@ -950,6 +955,7 @@ export function ArticleEditor({
                 <input
                   id="article-subtitle"
                   value={draft.subtitle}
+                  readOnly={!canWrite}
                   onChange={(event) => update("subtitle", event.target.value)}
                   placeholder="Short line under the title"
                   className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -960,7 +966,7 @@ export function ArticleEditor({
                 <ArticleBody
                   key={language}
                   initialHtml={draft.bodyHtml || EMPTY_BODY}
-                  editable
+                  editable={canWrite}
                   onChange={(html) => {
                     if (languageRef.current !== language) {
                       return;
@@ -989,6 +995,7 @@ export function ArticleEditor({
                   id="article-video-link"
                   value={draft.videoLink}
                   placeholder="https://youtube.com/live/tn-dec28"
+                  readOnly={!canWrite}
                   onChange={(event) => update("videoLink", event.target.value)}
                   className={cn("h-10", fieldClass)}
                 />
@@ -1004,6 +1011,7 @@ export function ArticleEditor({
                   id="article-audio-link"
                   value={draft.audioLink}
                   placeholder="Spotify or Apple Podcasts URL"
+                  readOnly={!canWrite}
                   onChange={(event) => update("audioLink", event.target.value)}
                   className={cn("h-10", fieldClass)}
                 />
@@ -1031,38 +1039,40 @@ export function ArticleEditor({
                   </p>
                 )}
               </div>
-              <div className="flex gap-2">
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  aria-label="Cover image"
-                  className="sr-only"
-                  onChange={(event) => {
-                    void onCoverFile(event.target.files?.[0]);
-                    event.target.value = "";
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  disabled={coverUploading}
-                  onClick={() => coverInputRef.current?.click()}
-                >
-                  {draft.imageKey ? "Replace image" : "Upload image"}
-                </Button>
-                {draft.imageKey ? (
+              {canWrite ? (
+                <div className="flex gap-2">
+                  <input
+                    ref={coverInputRef}
+                    type="file"
+                    accept="image/*"
+                    aria-label="Cover image"
+                    className="sr-only"
+                    onChange={(event) => {
+                      void onCoverFile(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
                   <Button
                     type="button"
                     variant="outline"
+                    className="flex-1"
                     disabled={coverUploading}
-                    onClick={() => void removeCover()}
+                    onClick={() => coverInputRef.current?.click()}
                   >
-                    Remove
+                    {draft.imageKey ? "Replace image" : "Upload image"}
                   </Button>
-                ) : null}
-              </div>
+                  {draft.imageKey ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={coverUploading}
+                      onClick={() => void removeCover()}
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               <p className="text-xs text-muted-foreground">
                 {coverUploading
                   ? "Uploading cover photo..."
@@ -1086,6 +1096,7 @@ export function ArticleEditor({
                 <Select
                   items={ARTICLE_TYPES.map((item) => ({ ...item }))}
                   value={draft.type}
+                  readOnly={!canWrite}
                   onValueChange={(value) => {
                     if (isArticleType(value)) {
                       update("type", value);
@@ -1112,6 +1123,7 @@ export function ArticleEditor({
                   id="article-verse"
                   value={draft.verse}
                   placeholder="Matthew 28:20"
+                  readOnly={!canWrite}
                   onChange={(event) => update("verse", event.target.value)}
                   className={cn("h-10", fieldClass)}
                 />
@@ -1120,36 +1132,40 @@ export function ArticleEditor({
                 <Label>Sermon date</Label>
                 <SermonDatePicker
                   value={draft.sermonDate}
+                  disabled={!canWrite}
                   onChange={(sermonDate) => update("sermonDate", sermonDate)}
                 />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="article-tag">Tags</Label>
-                <ChipInput
-                  id="article-tag"
-                  values={draft.tags}
-                  placeholder="Add a tag"
-                  onAdd={(tag) =>
-                    setDraft((current) => ({
-                      ...current,
-                      tags: current.tags.includes(tag)
-                        ? current.tags
-                        : [...current.tags, tag],
-                    }))
-                  }
-                  onRemove={(tag) =>
-                    setDraft((current) => ({
-                      ...current,
-                      tags: current.tags.filter((item) => item !== tag),
-                    }))
-                  }
-                />
+                <fieldset disabled={!canWrite} className="min-w-0">
+                  <ChipInput
+                    id="article-tag"
+                    values={draft.tags}
+                    placeholder="Add a tag"
+                    onAdd={(tag) =>
+                      setDraft((current) => ({
+                        ...current,
+                        tags: current.tags.includes(tag)
+                          ? current.tags
+                          : [...current.tags, tag],
+                      }))
+                    }
+                    onRemove={(tag) =>
+                      setDraft((current) => ({
+                        ...current,
+                        tags: current.tags.filter((item) => item !== tag),
+                      }))
+                    }
+                  />
+                </fieldset>
               </div>
               <div className="flex flex-col gap-2">
                 <Label>Series</Label>
                 <Select
                   items={seriesItems}
                   value={draft.seriesId ?? "none"}
+                  readOnly={!canWrite}
                   onValueChange={(value) => {
                     if (typeof value !== "string") {
                       return;
@@ -1176,6 +1192,7 @@ export function ArticleEditor({
                 <Select
                   items={ARTICLE_STATUSES.map((item) => ({ ...item }))}
                   value={draft.articleStatus}
+                  readOnly={!canWrite}
                   onValueChange={(value) => {
                     if (isArticleStatus(value)) {
                       update("articleStatus", value);
@@ -1213,45 +1230,47 @@ export function ArticleEditor({
                 <FileRow
                   file={articleFile}
                   onDownload={() => void downloadFile()}
-                  onRemove={() => void removeFile()}
+                  onRemove={canWrite ? () => void removeFile() : undefined}
                 />
               ) : null}
-              <label
-                className={cn(
-                  "flex cursor-pointer flex-col items-center gap-1 rounded-md border border-dashed px-4 py-6 text-center",
-                  dragging
-                    ? "border-primary bg-muted/60"
-                    : "border-input bg-muted/40",
-                )}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setDragging(false);
-                  void onArticleFile(event.dataTransfer.files[0]);
-                }}
-              >
-                <UploadIcon className="size-4 text-primary" />
-                <span className="text-sm font-medium">
-                  {articleFile ? "Replace file or " : "Drop a file or "}
-                  <span className="text-primary underline">browse</span>
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Notes, slides, audio, or a study guide · up to 200 MB
-                </span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="sr-only"
-                  onChange={(event) => {
-                    void onArticleFile(event.target.files?.[0]);
-                    event.target.value = "";
+              {canWrite ? (
+                <label
+                  className={cn(
+                    "flex cursor-pointer flex-col items-center gap-1 rounded-md border border-dashed px-4 py-6 text-center",
+                    dragging
+                      ? "border-primary bg-muted/60"
+                      : "border-input bg-muted/40",
+                  )}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragging(true);
                   }}
-                />
-              </label>
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragging(false);
+                    void onArticleFile(event.dataTransfer.files[0]);
+                  }}
+                >
+                  <UploadIcon className="size-4 text-primary" />
+                  <span className="text-sm font-medium">
+                    {articleFile ? "Replace file or " : "Drop a file or "}
+                    <span className="text-primary underline">browse</span>
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Notes, slides, audio, or a study guide · up to 200 MB
+                  </span>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="sr-only"
+                    onChange={(event) => {
+                      void onArticleFile(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              ) : null}
               {fileError ? (
                 <p className="text-sm text-destructive" role="alert">
                   {fileError}
@@ -1492,7 +1511,7 @@ function FileRow({
 }: {
   file: ArticleFile;
   onDownload: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const uploading = file.key === null && !file.error;
   const progress =
@@ -1541,15 +1560,17 @@ function FileRow({
           <DownloadIcon />
         </Button>
       ) : null}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Remove ${file.name}`}
-        onClick={onRemove}
-      >
-        <XIcon />
-      </Button>
+      {onRemove ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Remove ${file.name}`}
+          onClick={onRemove}
+        >
+          <XIcon />
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -1590,9 +1611,11 @@ function formatBytes(size: number): string {
 
 function SermonDatePicker({
   value,
+  disabled,
   onChange,
 }: {
   value: string | null;
+  disabled?: boolean;
   onChange: (value: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1606,6 +1629,7 @@ function SermonDatePicker({
             type="button"
             variant="outline"
             data-empty={!value}
+            disabled={disabled}
             className={cn(
               "h-10 w-full justify-start font-normal data-[empty=true]:text-muted-foreground",
               fieldClass,

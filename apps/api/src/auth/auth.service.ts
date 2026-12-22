@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { AccessRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   SESSION_TTL_MS,
@@ -10,12 +15,56 @@ import {
 export type AuthUser = {
   id: string;
   username: string;
+  role: AccessRole;
+  memberId: string | null;
+  name: string | null;
+  /** Church branch of the linked member. Null only for a superadmin without a member. */
+  branchId: string | null;
 };
 
 export type AuthSession = {
   user: AuthUser;
   expiresAt: Date;
 };
+
+const userInclude = {
+  member: { select: { firstName: true, lastName: true, branchId: true } },
+} as const;
+
+type UserRow = {
+  id: string;
+  username: string;
+  role: AccessRole;
+  memberId: string | null;
+  member: { firstName: string; lastName: string; branchId: string } | null;
+};
+
+export function toAuthUser(user: UserRow): AuthUser {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    memberId: user.memberId,
+    name: user.member
+      ? `${user.member.firstName} ${user.member.lastName}`
+      : null,
+    branchId: user.member?.branchId ?? null,
+  };
+}
+
+/** Throws when this user may not use the admin portal. */
+export function requireAdminPortalAccess(user: UserRow): void {
+  if (user.role === 'member') {
+    throw new ForbiddenException(
+      'Member accounts sign in through the mobile app',
+    );
+  }
+  if (user.role !== 'superadmin' && !user.member) {
+    throw new ForbiddenException(
+      'This account is not linked to a member. Ask an admin to link it.',
+    );
+  }
+}
 
 @Injectable()
 export class AuthService {
@@ -27,7 +76,10 @@ export class AuthService {
     user: AuthUser;
   }> {
     const user = username
-      ? await this.prisma.user.findUnique({ where: { username } })
+      ? await this.prisma.user.findUnique({
+          where: { username },
+          include: userInclude,
+        })
       : null;
     const valid =
       user !== null && password.length > 0
@@ -37,6 +89,7 @@ export class AuthService {
     if (!user || !valid) {
       throw new UnauthorizedException('Invalid username or password');
     }
+    requireAdminPortalAccess(user);
 
     const { token, tokenHash } = createSessionToken();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
@@ -47,7 +100,7 @@ export class AuthService {
     return {
       token,
       expiresAt: expiresAt.toISOString(),
-      user: { id: user.id, username: user.username },
+      user: toAuthUser(user),
     };
   }
 
@@ -58,7 +111,7 @@ export class AuthService {
 
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { user: true },
+      include: { user: { include: userInclude } },
     });
     if (!session) {
       throw new UnauthorizedException();
@@ -69,8 +122,16 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
+    const user = toAuthUser(session.user);
+    if (
+      user.role === 'member' ||
+      (user.role !== 'superadmin' && !user.branchId)
+    ) {
+      throw new UnauthorizedException();
+    }
+
     return {
-      user: { id: session.user.id, username: session.user.username },
+      user,
       expiresAt: session.expiresAt,
     };
   }

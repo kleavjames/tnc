@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "sonner";
 import type { MembershipType } from "@/lib/members";
+import { useCanWrite } from "./write-access";
 
 export function MemberOfficialStatus({
   memberId,
@@ -15,11 +16,12 @@ export function MemberOfficialStatus({
   membershipId: string | null;
   membershipType: MembershipType;
 }) {
+  const canWrite = useCanWrite();
   if (membershipId) {
     return <p className="text-muted-foreground">{membershipId}</p>;
   }
   if (membershipType === "dgroup") {
-    return <BecomeOfficialMemberButton memberId={memberId} />;
+    return canWrite ? <BecomeOfficialMemberButton memberId={memberId} /> : null;
   }
   return <p className="text-muted-foreground">Pending registration</p>;
 }

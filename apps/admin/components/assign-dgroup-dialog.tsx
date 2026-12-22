@@ -15,6 +15,7 @@ import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { cn } from "@repo/ui/lib/utils";
 import { labelize, memberName } from "../lib/member-display";
+import { useCanWrite } from "./write-access";
 
 export type LeaderMeetingHit = {
   id: string;
@@ -57,6 +58,7 @@ export function AssignDgroupDialog({
   icon?: React.ReactNode;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
   const [joiningId, setJoiningId] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<LeaderOption | null>(null);
   const [browseOpen, setBrowseOpen] = React.useState(false);
@@ -170,6 +172,10 @@ export function AssignDgroupDialog({
     } finally {
       setJoiningId(null);
     }
+  }
+
+  if (!canWrite) {
+    return null;
   }
 
   return (
