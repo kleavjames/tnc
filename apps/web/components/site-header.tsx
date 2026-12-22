@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { MenuIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -57,6 +58,11 @@ const triggerClass =
 export function SiteHeader() {
   const pathname = usePathname();
   const aboutActive = pathname.startsWith("/about");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   return (
     <header className="bg-primary text-primary-foreground">
@@ -119,7 +125,7 @@ export function SiteHeader() {
           </PlanVisitButton>
         </div>
 
-        <Sheet>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger
             render={
               <Button
