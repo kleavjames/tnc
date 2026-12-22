@@ -130,7 +130,8 @@ export default function Home() {
             <video
               className="aspect-video w-full rounded-2xl bg-black"
               controls
-              preload="metadata"
+              poster="/bndc-main-img.png"
+              preload="none"
               playsInline
             >
               <source src="/bndc-trailer.mp4" type="video/mp4" />
