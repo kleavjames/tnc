@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PencilIcon, SearchIcon, UserMinusIcon } from "lucide-react";
 import { toast } from "sonner";
+import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -218,7 +219,90 @@ function MeetingReport({
         </p>
       ) : null}
 
-      <div className="overflow-x-auto rounded-md border bg-card">
+      <div className="overflow-hidden rounded-md border bg-card">
+        <div className="md:hidden">
+          <div className="bg-foreground px-3 py-2 text-background">
+            <p className="truncate text-lg font-semibold tracking-tight">
+              {meeting.name}
+            </p>
+            <p className="text-[11px] font-medium text-background/80">
+              {meetingHeaderMeta(meeting, year)}
+            </p>
+          </div>
+          <div className="border-b bg-primary/15 p-2">
+            <RosterSearch meeting={meeting} paths={paths} />
+          </div>
+          <div className="flex flex-col gap-3 p-3">
+            {people.map((person) => {
+              const total = columns.length;
+              const checked = countChecked(person, columns, overrides);
+              return (
+                <AttendanceMemberCard
+                  key={person.id}
+                  tinted={person.leader}
+                  avatar={
+                    <Avatar>
+                      <AvatarFallback className={memberAvatarTone(person.id)}>
+                        {memberInitials(person)}
+                      </AvatarFallback>
+                    </Avatar>
+                  }
+                  name={
+                    <PersonName
+                      person={person}
+                      href={paths.memberHref?.(person.id)}
+                    />
+                  }
+                  subtitle={
+                    person.leader ? (
+                      "Leader"
+                    ) : (
+                      <RemoveMemberButton
+                        meeting={meeting}
+                        person={person}
+                        paths={paths}
+                      />
+                    )
+                  }
+                  progress={person.leader ? null : { checked, total }}
+                  groups={
+                    person.leader
+                      ? undefined
+                      : [
+                          {
+                            id: "weeks",
+                            checks: columns.map((column) => {
+                              const key = `${person.id}:${column.week.id}`;
+                              const monthName =
+                                months[column.monthIndex]?.name ?? "month";
+                              return {
+                                id: column.week.id,
+                                label: `Week ${column.week.number}`,
+                                detail: `${column.week.startDay}–${column.week.endDay}`,
+                                checked: isChecked(
+                                  person,
+                                  column.week,
+                                  overrides,
+                                ),
+                                disabled: savingKey === key,
+                                ariaLabel: `${memberName(person)}, ${monthName} week ${column.week.number}`,
+                                onCheckedChange: (attended) =>
+                                  void setAttended(
+                                    person.id,
+                                    column.week,
+                                    attended,
+                                  ),
+                              };
+                            }),
+                          },
+                        ]
+                  }
+                />
+              );
+            })}
+          </div>
+        </div>
+        <div className="hidden overflow-x-auto md:block">
         <Table className="border-separate border-spacing-0">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -410,6 +494,7 @@ function MeetingReport({
             })}
           </TableBody>
         </Table>
+        </div>
       </div>
 
       {meeting.pendingRequests.length > 0 ? (
@@ -892,7 +977,68 @@ function GlcReport({
           No one has started GLC yet.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-md border bg-card">
+        <div className="overflow-hidden rounded-md border bg-card">
+          <div className="md:hidden">
+            <div className="bg-foreground px-4 py-3 text-background">
+              <span
+                title={memberName(report.leader)}
+                className="block truncate text-xs font-bold tracking-[0.16em] uppercase"
+              >
+                {memberName(report.leader)}
+              </span>
+            </div>
+            <div className="flex flex-col gap-3 p-3">
+              {started.map((person) => {
+                const attended = countGlcAttended(person, sessions, overrides);
+                const total = sessions.length;
+                return (
+                  <AttendanceMemberCard
+                    key={person.id}
+                    avatar={
+                      <Avatar>
+                        <AvatarFallback
+                          className={memberAvatarTone(person.id)}
+                        >
+                          {memberInitials(person)}
+                        </AvatarFallback>
+                      </Avatar>
+                    }
+                    name={
+                      <PersonName
+                        person={person}
+                        href={paths.memberHref?.(person.id)}
+                      />
+                    }
+                    subtitle={person.branch.branch}
+                    progress={{ checked: attended, total }}
+                    collapsible
+                    groups={books.map((column) => ({
+                      id: column.book.id,
+                      label: `Book ${column.book.number}`,
+                      checks: column.sessions.map((session) => {
+                        const key = `${person.id}:${session.id}`;
+                        return {
+                          id: session.id,
+                          label: `S${session.number}`,
+                          title: session.title,
+                          checked: isGlcAttended(
+                            person,
+                            session.id,
+                            overrides,
+                          ),
+                          disabled: savingKey === key,
+                          ariaLabel: `${memberName(person)}, ${session.title}`,
+                          onCheckedChange: (value) =>
+                            void setAttended(person, session.id, value),
+                        };
+                      }),
+                    }))}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          <div className="hidden overflow-x-auto md:block">
           <Table className="border-separate border-spacing-0">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -1075,6 +1221,7 @@ function GlcReport({
               })}
             </TableBody>
           </Table>
+          </div>
         </div>
       )}
 

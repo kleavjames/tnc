@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -175,6 +176,38 @@ function LevelTable({
           {level.name}
         </span>
       </div>
+      <div className="p-3 md:hidden">
+        <AttendanceMemberCard
+          avatar={
+            <Avatar className="after:hidden">
+              <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                {initials(member)}
+              </AvatarFallback>
+            </Avatar>
+          }
+          name={
+            <p className="truncate" title={name}>
+              {name}
+            </p>
+          }
+          subtitle={member.branch}
+          progress={{ checked: attendedCount, total }}
+          groups={books.map((book) => ({
+            id: book.id,
+            label: `Book ${book.number}`,
+            checks: book.sessions.map((session) => ({
+              id: session.id,
+              label: `S${session.number}`,
+              title: session.title,
+              checked: overrides[session.id] ?? session.attended,
+              disabled: savingId === session.id,
+              ariaLabel: `${session.title} attended`,
+              onCheckedChange: (attended) => onAttended(session.id, attended),
+            })),
+          }))}
+        />
+      </div>
+      <div className="hidden md:block">
       <Table className="border-separate border-spacing-0">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -299,6 +332,7 @@ function LevelTable({
           </TableRow>
         </TableBody>
       </Table>
+      </div>
     </section>
   );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 import { toast } from "sonner";
+import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
@@ -399,9 +400,115 @@ function DgroupTable({
     }
   }
 
+  function renderSearch() {
+    return (
+      <DgroupMemberSearch
+        query={query}
+        addingId={addingId}
+        results={results}
+        searching={searching}
+        showAddEmpty={showAddEmpty}
+        error={error}
+        onQueryChange={(value) => {
+          setQuery(value);
+          setError(null);
+        }}
+        onAdd={(member) => void add(member)}
+      />
+    );
+  }
+
   return (
     <section>
       <div className="overflow-hidden rounded-md border bg-card">
+        <div className="md:hidden">
+          <div className="bg-foreground px-3 py-2 text-background">
+            <p className="truncate text-lg font-semibold tracking-tight">
+              {roster.name}
+            </p>
+            <p className="text-[11px] font-medium text-background/80">
+              {meetingHeaderMeta(roster, year)}
+            </p>
+          </div>
+          <div className="border-b bg-primary/15 p-2">{renderSearch()}</div>
+          <div className="flex flex-col gap-3 p-3">
+            {people.map((person) => {
+              const total = columns.length;
+              const checked = countChecked(
+                roster.id,
+                person,
+                columns,
+                overrides,
+              );
+              return (
+                <AttendanceMemberCard
+                  key={person.id}
+                  tinted={person.leader}
+                  avatar={
+                    <Avatar>
+                      <AvatarFallback className={memberAvatarTone(person.id)}>
+                        {memberInitials(person)}
+                      </AvatarFallback>
+                    </Avatar>
+                  }
+                  name={
+                    <Link
+                      href={
+                        person.leader
+                          ? `/report/${person.id}`
+                          : `/members/${person.id}`
+                      }
+                      title={memberName(person)}
+                      className="block truncate hover:underline"
+                    >
+                      {memberName(person)}
+                    </Link>
+                  }
+                  subtitle={person.leader ? "Leader" : undefined}
+                  progress={person.leader ? null : { checked, total }}
+                  groups={
+                    person.leader
+                      ? undefined
+                      : [
+                          {
+                            id: "weeks",
+                            checks: columns.map((column) => {
+                              const key = checkKey(
+                                roster.id,
+                                person.id,
+                                column.week.id,
+                              );
+                              const monthName =
+                                months[column.monthIndex]?.name ?? "month";
+                              return {
+                                id: column.week.id,
+                                label: `Week ${column.week.number}`,
+                                detail: `${column.week.startDay}–${column.week.endDay}`,
+                                checked: isChecked(
+                                  roster.id,
+                                  person,
+                                  column.week,
+                                  overrides,
+                                ),
+                                disabled: savingKey === key,
+                                ariaLabel: `${memberName(person)}, ${monthName} week ${column.week.number}`,
+                                onCheckedChange: (attended) =>
+                                  onCheckedChange(
+                                    person.id,
+                                    column.week,
+                                    attended,
+                                  ),
+                              };
+                            }),
+                          },
+                        ]
+                  }
+                />
+              );
+            })}
+          </div>
+        </div>
+        <div className="hidden md:block">
         <Table className="border-separate border-spacing-0">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -439,64 +546,7 @@ function DgroupTable({
                 style={lockedColumn(nameWidth)}
                 className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
               >
-                <div className="relative">
-                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={query}
-                    disabled={addingId !== null}
-                    onChange={(event) => {
-                      setQuery(event.target.value);
-                      setError(null);
-                    }}
-                    placeholder="Search members to add in dgroup..."
-                    aria-label="Search members"
-                    className="bg-card pl-8"
-                  />
-                  {results.length > 0 || showAddEmpty || error ? (
-                    <div className="absolute top-full right-0 left-0 z-40 mt-1 rounded-md border bg-card px-3 py-2 shadow-sm">
-                      {error ? (
-                        <p className="text-sm text-destructive" role="alert">
-                          {error}
-                        </p>
-                      ) : null}
-                      {searching ? (
-                        <p className="text-sm text-muted-foreground">
-                          Searching...
-                        </p>
-                      ) : null}
-                      {showAddEmpty ? (
-                        <p className="text-sm text-muted-foreground">
-                          No available members match this search.
-                        </p>
-                      ) : null}
-                      {results.length > 0 ? (
-                        <ul className="flex flex-col gap-1">
-                          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                            Add to meeting
-                          </p>
-                          {results.map((member) => (
-                            <li key={member.id}>
-                              <button
-                                type="button"
-                                className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
-                                disabled={addingId !== null}
-                                onMouseDown={(event) => event.preventDefault()}
-                                onClick={() => void add(member)}
-                              >
-                                <span className="font-medium">
-                                  {memberName(member)}
-                                </span>
-                                <span className="text-muted-foreground">
-                                  {member.membershipId ?? "No ID yet"}
-                                </span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
+                {renderSearch()}
               </TableHead>
               {columns.length > 0 ? (
                 <TableHead
@@ -659,8 +709,83 @@ function DgroupTable({
             })}
           </TableBody>
         </Table>
+        </div>
       </div>
     </section>
+  );
+}
+
+function DgroupMemberSearch({
+  query,
+  addingId,
+  results,
+  searching,
+  showAddEmpty,
+  error,
+  onQueryChange,
+  onAdd,
+}: {
+  query: string;
+  addingId: string | null;
+  results: DgroupAttendee[];
+  searching: boolean;
+  showAddEmpty: boolean;
+  error: string | null;
+  onQueryChange: (value: string) => void;
+  onAdd: (member: DgroupAttendee) => void;
+}) {
+  return (
+    <div className="relative">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={query}
+        disabled={addingId !== null}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder="Search members to add in dgroup..."
+        aria-label="Search members"
+        className="bg-card pl-8"
+      />
+      {results.length > 0 || showAddEmpty || error ? (
+        <div className="absolute top-full right-0 left-0 z-40 mt-1 rounded-md border bg-card px-3 py-2 shadow-sm">
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {searching ? (
+            <p className="text-sm text-muted-foreground">Searching...</p>
+          ) : null}
+          {showAddEmpty ? (
+            <p className="text-sm text-muted-foreground">
+              No available members match this search.
+            </p>
+          ) : null}
+          {results.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                Add to meeting
+              </p>
+              {results.map((member) => (
+                <li key={member.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
+                    disabled={addingId !== null}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onAdd(member)}
+                  >
+                    <span className="font-medium">{memberName(member)}</span>
+                    <span className="text-muted-foreground">
+                      {member.membershipId ?? "No ID yet"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
