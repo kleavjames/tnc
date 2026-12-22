@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { hashToken } from '../auth/password.js';
 import { REPORT_LINK_TTL_MS, ReportsService } from './reports.service.js';
 
@@ -242,6 +246,56 @@ describe('ReportsService', () => {
     ).resolves.toEqual({ id: 'req1', status: 'denied' });
     expect(assign).not.toHaveBeenCalled();
     expect(unassign).not.toHaveBeenCalled();
+  });
+
+  it('stores a remove reason on the pending request', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'req1',
+      type: 'remove',
+      status: 'pending',
+      meetingId: 'meet1',
+      memberId: 'm2',
+    });
+    await expect(
+      service({
+        member: {
+          findUnique: vi.fn().mockResolvedValue(leader),
+          findFirst: vi.fn().mockResolvedValue({ id: 'm2' }),
+        },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leaderId: 'leader1',
+          }),
+        },
+        leaderRosterRequest: { create },
+      }).createAdminRosterRequest('leader1', {
+        meetingId: 'meet1',
+        memberId: 'm2',
+        type: 'remove',
+        reason: '  Moved to another dgroup.  ',
+      }),
+    ).resolves.toMatchObject({ status: 'pending' });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'remove',
+          reason: 'Moved to another dgroup.',
+        }),
+      }),
+    );
+  });
+
+  it('rejects a remove request without a reason', async () => {
+    await expect(
+      service({
+        member: { findUnique: vi.fn().mockResolvedValue(leader) },
+      }).createAdminRosterRequest('leader1', {
+        meetingId: 'meet1',
+        memberId: 'm2',
+        type: 'remove',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects a duplicate pending roster request', async () => {

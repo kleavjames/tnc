@@ -417,6 +417,7 @@ model LeaderRosterRequest {
   member    Member                     @relation("RosterRequestMember", fields: [memberId], references: [id], onDelete: Cascade)
   type      LeaderRosterRequestType
   status    LeaderRosterRequestStatus  @default(pending)
+  reason    String?
   createdAt DateTime                   @default(now())
   updatedAt DateTime                   @updatedAt
 

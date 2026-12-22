@@ -179,6 +179,7 @@ export class ReportsService {
         id: true,
         type: true,
         createdAt: true,
+        reason: true,
         leader: { select: personSelect },
         meeting: { select: { id: true, name: true } },
         member: { select: personSelect },
@@ -188,6 +189,7 @@ export class ReportsService {
       id: row.id,
       type: row.type,
       createdAt: row.createdAt.toISOString(),
+      reason: row.reason,
       leader: row.leader,
       meeting: row.meeting,
       member: row.member,
@@ -221,7 +223,12 @@ export class ReportsService {
 
   private async createRosterRequest(
     leaderId: string,
-    input: { meetingId: string; memberId: string; type: RosterRequestType },
+    input: {
+      meetingId: string;
+      memberId: string;
+      type: RosterRequestType;
+      reason: string | null;
+    },
   ) {
     await this.requireLedMeeting(leaderId, input.meetingId);
     if (input.type === 'remove') {
@@ -237,6 +244,7 @@ export class ReportsService {
           meetingId: input.meetingId,
           memberId: input.memberId,
           type: input.type,
+          reason: input.reason,
         },
         select: {
           id: true,

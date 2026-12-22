@@ -75,6 +75,7 @@ export type RosterRequestRow = {
   id: string;
   type: "add" | "remove" | "invite";
   createdAt: string;
+  reason: string | null;
   leader: ReportPerson;
   meeting: { id: string; name: string };
   member: ReportPerson;
@@ -420,6 +421,7 @@ function parseRosterRequest(value: unknown): RosterRequestRow | null {
     id: record.id,
     type: record.type,
     createdAt: record.createdAt,
+    reason: typeof record.reason === "string" ? record.reason : null,
     leader,
     meeting: {
       id: (meeting as { id: string }).id,

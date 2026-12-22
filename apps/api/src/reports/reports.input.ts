@@ -8,7 +8,10 @@ export type RosterRequestInput = {
   meetingId: string;
   memberId: string;
   type: RosterRequestType;
+  reason: string | null;
 };
+
+const REASON_MAX_LENGTH = 500;
 
 export function parseRosterRequest(body: unknown): RosterRequestInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -32,7 +35,18 @@ export function parseRosterRequest(body: unknown): RosterRequestInput {
   ) {
     throw new BadRequestException('type must be add, remove, or invite');
   }
-  return { meetingId, memberId, type: type as RosterRequestType };
+  const requestType = type as RosterRequestType;
+  if (requestType !== 'remove') {
+    return { meetingId, memberId, type: requestType, reason: null };
+  }
+  const reason = typeof record.reason === 'string' ? record.reason.trim() : '';
+  if (!reason) {
+    throw new BadRequestException('reason is required');
+  }
+  if (reason.length > REASON_MAX_LENGTH) {
+    throw new BadRequestException('reason must be 500 characters or fewer');
+  }
+  return { meetingId, memberId, type: requestType, reason };
 }
 
 export function parseToken(token: unknown): string {

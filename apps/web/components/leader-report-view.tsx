@@ -681,8 +681,14 @@ function RemoveMemberButton({
   );
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const [reason, setReason] = React.useState("");
+  const trimmedReason = reason.trim();
 
   async function requestRemove() {
+    if (!trimmedReason) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -693,6 +699,7 @@ function RemoveMemberButton({
           meetingId: meeting.id,
           memberId: person.id,
           type: "remove",
+          reason: trimmedReason,
         }),
       });
       if (!response.ok) {
@@ -700,6 +707,8 @@ function RemoveMemberButton({
           await readError(response, "Could not send this request."),
         );
       }
+      setOpen(false);
+      setReason("");
       router.refresh();
     } catch (err) {
       setError(
@@ -717,22 +726,56 @@ function RemoveMemberButton({
   }
 
   return (
-    <span className="flex flex-col items-start">
+    <>
       <button
         type="button"
         className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
         disabled={busy}
-        onClick={() => void requestRemove()}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
       >
         <UserMinusIcon className="size-3" />
         Remove
       </button>
-      {error ? (
-        <span className="text-xs text-destructive" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </span>
+      <Modal
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) {
+            setReason("");
+            setError(null);
+          }
+        }}
+        icon={<UserMinusIcon />}
+        title="Remove this member"
+        description={`Send a request to remove ${memberName(person)} from this meeting.`}
+        confirmLabel={busy ? "Sending..." : "Send request"}
+        confirmVariant="destructive"
+        pending={busy}
+        confirmDisabled={!trimmedReason}
+        onConfirm={() => void requestRemove()}
+      >
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`remove-reason-${meeting.id}-${person.id}`}>
+            Reason
+          </Label>
+          <Textarea
+            id={`remove-reason-${meeting.id}-${person.id}`}
+            value={reason}
+            maxLength={500}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Why should this member be removed?"
+          />
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+    </>
   );
 }
 

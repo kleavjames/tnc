@@ -81,6 +81,7 @@ export function PendingActionsView({
                 <TableHead>Meeting</TableHead>
                 <TableHead>Member</TableHead>
                 <TableHead>Request</TableHead>
+                <TableHead>Reason</TableHead>
                 <TableHead>Requested</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -92,6 +93,11 @@ export function PendingActionsView({
                   <TableCell>{request.meeting.name}</TableCell>
                   <TableCell>{memberName(request.member)}</TableCell>
                   <TableCell>{labelize(request.type)}</TableCell>
+                  <TableCell className="max-w-64 whitespace-normal">
+                    {request.type === "remove" && request.reason
+                      ? request.reason
+                      : "—"}
+                  </TableCell>
                   <TableCell>{formatRequested(request.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
