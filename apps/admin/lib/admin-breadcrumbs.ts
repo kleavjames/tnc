@@ -18,6 +18,7 @@ const SIDEBAR_ROOTS = new Set([
   "/glc",
   "/dgroups",
   "/bndc",
+  "/pending-actions",
   "/settings",
   "/media",
 ]);
@@ -34,6 +35,7 @@ const STATIC_LABELS: Record<string, string> = {
   "/glc": "GLC",
   "/dgroups": "DGroups",
   "/bndc": "BNDC",
+  "/pending-actions": "Pending actions",
   "/settings": "Settings",
   "/media": "Media library",
 };
@@ -81,6 +83,12 @@ export function memberIdFromPath(pathname: string): string | null {
   return match[1] ?? null;
 }
 
+export function reportIdFromPath(pathname: string): string | null {
+  const path = normalizePath(pathname);
+  const match = /^\/report\/([^/]+)$/.exec(path);
+  return match?.[1] ?? null;
+}
+
 export function articleIdFromPath(pathname: string): string | null {
   const path = normalizePath(pathname);
   const match = /^\/resources\/([^/]+)$/.exec(path);
@@ -107,6 +115,9 @@ export function defaultLabel(
   }
   if (articleIdFromPath(path)) {
     return "Article";
+  }
+  if (reportIdFromPath(path)) {
+    return "Leader report";
   }
   return path;
 }
@@ -146,6 +157,10 @@ export function fallbackCrumbs(
 
   if (path === "/resources/new" || articleIdFromPath(path)) {
     return [crumbFor("/resources"), crumbFor(path, meta)];
+  }
+
+  if (reportIdFromPath(path)) {
+    return [crumbFor("/dgroups"), crumbFor(path, meta)];
   }
 
   return [crumbFor(path, meta, search)];

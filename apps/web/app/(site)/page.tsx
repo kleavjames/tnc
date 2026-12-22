@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PlayIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
-import { TrueNorthMark } from "../components/logo";
+import { TrueNorthMark } from "@/components/logo";
 import { getPublicContent, isPublicHttpUrl } from "@/lib/public-content";
 
 const websiteJsonLd = {

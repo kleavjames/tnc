@@ -1,0 +1,277 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { hashToken } from '../auth/password.js';
+import { REPORT_LINK_TTL_MS, ReportsService } from './reports.service.js';
+
+function service(
+  prisma: object,
+  dgroup: object = {},
+  glc: object = {},
+) {
+  return new ReportsService(prisma as never, dgroup as never, glc as never);
+}
+
+const leader = {
+  id: 'leader1',
+  isDgroupLeader: true,
+  status: 'approved' as const,
+};
+
+describe('ReportsService', () => {
+  it('mints a 7-day link and stores only the token hash', async () => {
+    const upsert = vi.fn().mockResolvedValue({});
+    const result = await service({
+      member: { findUnique: vi.fn().mockResolvedValue(leader) },
+      leaderReportLink: { upsert },
+    }).mintLink('leader1');
+
+    expect(result.url).toMatch(/^http:\/\/localhost:3000\/report\/.+/);
+    const token = result.url.split('/report/')[1] ?? '';
+    expect(upsert).toHaveBeenCalledWith({
+      where: { leaderId: 'leader1' },
+      create: {
+        leaderId: 'leader1',
+        tokenHash: hashToken(token),
+        expiresAt: expect.any(Date),
+      },
+      update: {
+        tokenHash: hashToken(token),
+        expiresAt: expect.any(Date),
+      },
+    });
+    const expiresAt = new Date(result.expiresAt).getTime();
+    expect(expiresAt).toBeGreaterThan(Date.now() + REPORT_LINK_TTL_MS - 5_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + REPORT_LINK_TTL_MS + 5_000);
+  });
+
+  it('replaces the previous token when generating again', async () => {
+    const upsert = vi.fn().mockResolvedValue({});
+    const reports = service({
+      member: { findUnique: vi.fn().mockResolvedValue(leader) },
+      leaderReportLink: { upsert },
+    });
+    const first = await reports.mintLink('leader1');
+    const second = await reports.mintLink('leader1');
+    expect(first.url).not.toBe(second.url);
+    expect(upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it('revokes the active link', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+    await expect(
+      service({
+        member: { findUnique: vi.fn().mockResolvedValue(leader) },
+        leaderReportLink: { deleteMany },
+      }).revokeLink('leader1'),
+    ).resolves.toEqual({ revoked: true });
+    expect(deleteMany).toHaveBeenCalledWith({ where: { leaderId: 'leader1' } });
+  });
+
+  it('rejects an expired public token', async () => {
+    await expect(
+      service({
+        leaderReportLink: {
+          findUnique: vi.fn().mockResolvedValue({
+            expiresAt: new Date(Date.now() - 1_000),
+            leader,
+          }),
+        },
+      }).getPublicReport('expired-token'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('does not let a token update another leader meeting', async () => {
+    const setAttendance = vi.fn();
+    await expect(
+      service(
+        {
+          leaderReportLink: {
+            findUnique: vi.fn().mockResolvedValue({
+              expiresAt: new Date(Date.now() + 60_000),
+              leader,
+            }),
+          },
+          dgroupMeeting: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 'meet2',
+              leaderId: 'other-leader',
+            }),
+          },
+        },
+        { setAttendance },
+      ).setPublicAttendance('token', 'meet2', {
+        memberId: 'm2',
+        date: '2026-12-01',
+        attended: true,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(setAttendance).not.toHaveBeenCalled();
+  });
+
+  it('applies public attendance immediately for the token leader', async () => {
+    const setAttendance = vi.fn().mockResolvedValue({ attended: true });
+    await expect(
+      service(
+        {
+          leaderReportLink: {
+            findUnique: vi.fn().mockResolvedValue({
+              expiresAt: new Date(Date.now() + 60_000),
+              leader,
+            }),
+          },
+          dgroupMeeting: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 'meet1',
+              leaderId: 'leader1',
+            }),
+          },
+        },
+        { setAttendance },
+      ).setPublicAttendance('token', 'meet1', {
+        memberId: 'm2',
+        date: '2026-12-01',
+        attended: true,
+      }),
+    ).resolves.toEqual({ attended: true });
+    expect(setAttendance).toHaveBeenCalledWith('meet1', {
+      memberId: 'm2',
+      date: '2026-12-01',
+      attended: true,
+    });
+  });
+
+  it('starts GLC immediately for a member of the leader', async () => {
+    const start = vi.fn().mockResolvedValue({ memberId: 'm2' });
+    await expect(
+      service(
+        {
+          leaderReportLink: {
+            findUnique: vi.fn().mockResolvedValue({
+              expiresAt: new Date(Date.now() + 60_000),
+              leader,
+            }),
+          },
+          member: {
+            findFirst: vi.fn().mockResolvedValue({ id: 'm2' }),
+          },
+        },
+        {},
+        { start },
+      ).startPublicGlc('token', 'm2'),
+    ).resolves.toEqual({ memberId: 'm2' });
+    expect(start).toHaveBeenCalledWith('m2');
+  });
+
+  it('keeps a roster request pending until admin approves it', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'req1',
+      type: 'add',
+      status: 'pending',
+      meetingId: 'meet1',
+      memberId: 'm2',
+    });
+    const assign = vi.fn().mockResolvedValue({ id: 'm2' });
+    const reports = service(
+      {
+        member: {
+          findUnique: vi
+            .fn()
+            .mockResolvedValueOnce(leader)
+            .mockResolvedValueOnce({
+              id: 'm2',
+              status: 'approved',
+              dgroupMeetingId: null,
+              dgroupInvitations: [],
+            }),
+        },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leaderId: 'leader1',
+          }),
+        },
+        leaderRosterRequest: {
+          create,
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'req1',
+            type: 'add',
+            status: 'pending',
+            meetingId: 'meet1',
+            memberId: 'm2',
+          }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+      },
+      { assign },
+    );
+
+    await expect(
+      reports.createAdminRosterRequest('leader1', {
+        meetingId: 'meet1',
+        memberId: 'm2',
+        type: 'add',
+      }),
+    ).resolves.toMatchObject({ status: 'pending' });
+    expect(assign).not.toHaveBeenCalled();
+
+    await expect(reports.approveRosterRequest('req1')).resolves.toEqual({
+      id: 'req1',
+      status: 'approved',
+    });
+    expect(assign).toHaveBeenCalledWith('meet1', { memberId: 'm2' });
+  });
+
+  it('denies a roster request without changing the roster', async () => {
+    const assign = vi.fn();
+    const unassign = vi.fn();
+    await expect(
+      service(
+        {
+          leaderRosterRequest: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 'req1',
+              type: 'remove',
+              status: 'pending',
+              meetingId: 'meet1',
+              memberId: 'm2',
+            }),
+            update: vi.fn().mockResolvedValue({}),
+          },
+        },
+        { assign, unassign },
+      ).denyRosterRequest('req1'),
+    ).resolves.toEqual({ id: 'req1', status: 'denied' });
+    expect(assign).not.toHaveBeenCalled();
+    expect(unassign).not.toHaveBeenCalled();
+  });
+
+  it('rejects a duplicate pending roster request', async () => {
+    await expect(
+      service({
+        member: {
+          findUnique: vi
+            .fn()
+            .mockResolvedValueOnce(leader)
+            .mockResolvedValueOnce({
+              id: 'm2',
+              status: 'approved',
+              dgroupMeetingId: null,
+              dgroupInvitations: [],
+            }),
+        },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leaderId: 'leader1',
+          }),
+        },
+        leaderRosterRequest: {
+          create: vi.fn().mockRejectedValue({ code: 'P2002' }),
+        },
+      }).createAdminRosterRequest('leader1', {
+        meetingId: 'meet1',
+        memberId: 'm2',
+        type: 'invite',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+});

@@ -571,7 +571,11 @@ function DgroupTable({
                       </Avatar>
                       <div className="min-w-0">
                         <Link
-                          href={`/members/${person.id}`}
+                          href={
+                            person.leader
+                              ? `/report/${person.id}`
+                              : `/members/${person.id}`
+                          }
                           title={memberName(person)}
                           className="block truncate font-semibold hover:underline"
                         >

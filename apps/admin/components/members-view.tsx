@@ -511,6 +511,13 @@ function MemberActions({
             >
               DGroups
             </DropdownMenuItem>
+            {member.isDgroupLeader ? (
+              <DropdownMenuItem
+                onClick={() => router.push(`/report/${member.id}`)}
+              >
+                Open report
+              </DropdownMenuItem>
+            ) : null}
             <Separator className="my-1" />
             <DropdownMenuItem
               variant="destructive"
