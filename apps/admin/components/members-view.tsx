@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   LibraryBigIcon,
+  LinkIcon,
   MoreHorizontalIcon,
   SearchIcon,
   Trash2Icon,
@@ -113,6 +114,9 @@ export function MembersView({
     React.useState<(typeof MEMBERSHIP_TYPES)[number]["value"]>(ALL);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState<PageSize>(25);
+  const [reportLinks, setReportLinks] = React.useState<
+    Record<string, { url: string | null; active: boolean }>
+  >({});
   const branches = churchBranches(members);
   const filters = { branchId, gender, dgroupLeader, civilStatus, membership };
   const visibleMembers = filterMembers(members, query, filters);
@@ -306,7 +310,20 @@ export function MembersView({
                 </TableRow>
               ) : (
                 pageMembers.map((member) => (
-                  <MemberRow key={member.id} member={member} />
+                  <MemberRow
+                    key={member.id}
+                    member={member}
+                    reportUrl={reportLinks[member.id]?.url ?? null}
+                    reportLinkActive={
+                      reportLinks[member.id]?.active ?? member.reportLinkActive
+                    }
+                    onReportLinkChange={(next) => {
+                      setReportLinks((current) => ({
+                        ...current,
+                        [member.id]: next,
+                      }));
+                    }}
+                  />
                 ))
               )}
             </TableBody>
@@ -347,7 +364,17 @@ export function MembersView({
   );
 }
 
-function MemberRow({ member }: { member: Member }) {
+function MemberRow({
+  member,
+  reportUrl,
+  reportLinkActive,
+  onReportLinkChange,
+}: {
+  member: Member;
+  reportUrl: string | null;
+  reportLinkActive: boolean;
+  onReportLinkChange: (next: { url: string | null; active: boolean }) => void;
+}) {
   const router = useRouter();
   const [assignOpen, setAssignOpen] = React.useState(false);
   const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
@@ -398,6 +425,9 @@ function MemberRow({ member }: { member: Member }) {
           member={member}
           assignOpen={canAssignDgroup ? assignOpen : false}
           onAssignOpenChange={setAssignOpen}
+          reportUrl={reportUrl}
+          reportLinkActive={reportLinkActive}
+          onReportLinkChange={onReportLinkChange}
         />
       </TableCell>
     </TableRow>
@@ -408,15 +438,27 @@ function MemberActions({
   member,
   assignOpen,
   onAssignOpenChange,
+  reportUrl,
+  reportLinkActive,
+  onReportLinkChange,
 }: {
   member: Member;
   assignOpen: boolean;
   onAssignOpenChange: (open: boolean) => void;
+  reportUrl: string | null;
+  reportLinkActive: boolean;
+  onReportLinkChange: (next: { url: string | null; active: boolean }) => void;
 }) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [linkOpen, setLinkOpen] = React.useState(false);
+  const [generatedUrl, setGeneratedUrl] = React.useState<string | null>(null);
+  const [linkBusy, setLinkBusy] = React.useState<"generate" | "revoke" | null>(
+    null,
+  );
+  const copyUrl = generatedUrl ?? reportUrl;
   const name = memberName(member);
   const canAssignDgroup = !member.isDgroupLeader && !member.dgroupMeeting;
 
@@ -452,6 +494,75 @@ function MemberActions({
     }
   }
 
+  async function generateReportLink() {
+    setLinkBusy("generate");
+    try {
+      const response = await fetch(
+        `/api/reports/leaders/${encodeURIComponent(member.id)}/link`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not generate a link."),
+        );
+      }
+      const body = (await response.json()) as {
+        url?: unknown;
+        expiresAt?: unknown;
+      };
+      if (typeof body.url !== "string" || typeof body.expiresAt !== "string") {
+        throw new Error("Could not generate a link.");
+      }
+      onReportLinkChange({ url: body.url, active: true });
+      setGeneratedUrl(body.url);
+      setLinkOpen(true);
+      toast.success("Report link generated. Copy it now; it is shown once.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not generate a link.",
+      );
+    } finally {
+      setLinkBusy(null);
+    }
+  }
+
+  async function copyReportLink() {
+    if (!copyUrl) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(copyUrl);
+      toast.success("Link copied.");
+    } catch {
+      toast.error("Could not copy the link.");
+    }
+  }
+
+  async function revokeReportLink() {
+    setLinkBusy("revoke");
+    try {
+      const response = await fetch(
+        `/api/reports/leaders/${encodeURIComponent(member.id)}/link`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readError(response, "Could not revoke the link."),
+        );
+      }
+      onReportLinkChange({ url: null, active: false });
+      setGeneratedUrl(null);
+      setLinkOpen(false);
+      toast.success("Report link revoked.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not revoke the link.",
+      );
+    } finally {
+      setLinkBusy(null);
+    }
+  }
+
   return (
     <>
       <Modal
@@ -473,6 +584,24 @@ function MemberActions({
             : null}
         </p>
         {error ? <p className="text-destructive">{error}</p> : null}
+      </Modal>
+      <Modal
+        open={linkOpen}
+        onOpenChange={setLinkOpen}
+        icon={<LinkIcon />}
+        title="Report link"
+        description="Copy this link now. It is shown once."
+        cancelLabel="Close"
+        confirmLabel="Copy"
+        confirmVariant="default"
+        confirmDisabled={!copyUrl}
+        onConfirm={() => void copyReportLink()}
+      >
+        {copyUrl ? (
+          <p className="break-all rounded-md border bg-muted/40 px-3 py-2 text-sm text-foreground">
+            {copyUrl}
+          </p>
+        ) : null}
       </Modal>
       {canAssignDgroup ? (
         <AssignDgroupDialog
@@ -512,11 +641,32 @@ function MemberActions({
               DGroups
             </DropdownMenuItem>
             {member.isDgroupLeader ? (
-              <DropdownMenuItem
-                onClick={() => router.push(`/report/${member.id}`)}
-              >
-                Open report
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem
+                  onClick={() => router.push(`/report/${member.id}`)}
+                >
+                  Open report
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={linkBusy !== null}
+                  onClick={() => void generateReportLink()}
+                >
+                  {reportLinkActive ? "Generate new link" : "Generate link"}
+                </DropdownMenuItem>
+                {copyUrl ? (
+                  <DropdownMenuItem onClick={() => void copyReportLink()}>
+                    Copy link
+                  </DropdownMenuItem>
+                ) : null}
+                {reportLinkActive ? (
+                  <DropdownMenuItem
+                    disabled={linkBusy !== null}
+                    onClick={() => void revokeReportLink()}
+                  >
+                    Revoke link
+                  </DropdownMenuItem>
+                ) : null}
+              </>
             ) : null}
             <Separator className="my-1" />
             <DropdownMenuItem
@@ -720,9 +870,8 @@ function GlcCell({ member }: { member: Member }) {
         onConfirm={() => void start()}
       >
         <p>
-          Enroll{" "}
-          <span className="font-semibold text-foreground">“{name}”</span> in
-          GLC? They will start at the first session.
+          Enroll <span className="font-semibold text-foreground">“{name}”</span>{" "}
+          in GLC? They will start at the first session.
         </p>
       </Modal>
       <Button
@@ -809,4 +958,19 @@ function emptyMembersMessage(query: string, filtersActive: boolean): string {
     return "No members match this search.";
   }
   return "No members match these filters.";
+}
+
+async function readError(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === "string") {
+      return body.message;
+    }
+  } catch {
+    // status line only
+  }
+  return fallback;
 }
