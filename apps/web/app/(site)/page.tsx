@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { PlayIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
-import { TrueNorthMark } from "../components/logo";
+import { BndcPromoModal } from "@/components/bndc-promo-modal";
+import { TrueNorthMark } from "@/components/logo";
 import { getPublicContent, isPublicHttpUrl } from "@/lib/public-content";
 
 const websiteJsonLd = {
@@ -30,6 +31,7 @@ export default async function Home() {
           __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c"),
         }}
       />
+      <BndcPromoModal />
       <main className="relative flex flex-1 items-center justify-center overflow-hidden">
         <TrueNorthMark className="pointer-events-none absolute top-1/2 left-1/2 size-112 -translate-x-1/2 -translate-y-1/2 opacity-[0.08]" />
 

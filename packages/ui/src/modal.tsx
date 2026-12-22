@@ -24,6 +24,7 @@ export function Modal({
   onConfirm,
   secondaryAction,
   pending = false,
+  confirmDisabled = false,
   size = "md",
 }: {
   open: boolean;
@@ -42,6 +43,7 @@ export function Modal({
     disabled?: boolean;
   };
   pending?: boolean;
+  confirmDisabled?: boolean;
   size?: "md" | "lg";
 }) {
   return (
@@ -95,7 +97,7 @@ export function Modal({
           ) : null}
           <Button
             variant={confirmVariant}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

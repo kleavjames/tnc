@@ -203,6 +203,7 @@ model DgroupMeeting {
   members      Member[]            @relation("AttendsMeeting")
   invitations  DgroupInvitation[]
   attendances  DgroupAttendance[]
+  rosterRequests LeaderRosterRequest[]
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
@@ -355,6 +356,12 @@ model Member {
   glcProgress     GlcProgress?
   /// Present only after the member is confirmed for BNDC.
   bndcRegistration BndcRegistration?
+  /// Public reporting link for this dgroup leader. Absent until admin generates one.
+  leaderReportLink LeaderReportLink?
+  /// Roster changes this leader asked an admin to approve.
+  leaderRosterRequests LeaderRosterRequest[] @relation("LeaderRosterRequests")
+  /// Roster requests that name this member.
+  rosterRequestsAbout LeaderRosterRequest[] @relation("RosterRequestMember")
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -371,4 +378,52 @@ model BndcRegistration {
   createdAt DateTime @default(now())
 
   @@map("bndc_registrations")
+}
+
+/// Opaque public report token for one dgroup leader. Only the SHA-256 hash is stored.
+/// `expiresAt` is 7 days after the link is generated. A new generate replaces this row.
+model LeaderReportLink {
+  id        String   @id @default(cuid())
+  leaderId  String   @unique
+  leader    Member   @relation(fields: [leaderId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("leader_report_links")
+}
+
+enum LeaderRosterRequestType {
+  add
+  remove
+  invite
+}
+
+enum LeaderRosterRequestStatus {
+  pending
+  approved
+  denied
+}
+
+/// A leader's ask to add, remove, or invite someone. Admin must approve before the roster changes.
+/// One pending row per meeting, member, and type is enforced by a partial unique index in SQL.
+model LeaderRosterRequest {
+  id        String                     @id @default(cuid())
+  leaderId  String
+  leader    Member                     @relation("LeaderRosterRequests", fields: [leaderId], references: [id], onDelete: Cascade)
+  meetingId String
+  meeting   DgroupMeeting              @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member                     @relation("RosterRequestMember", fields: [memberId], references: [id], onDelete: Cascade)
+  type      LeaderRosterRequestType
+  status    LeaderRosterRequestStatus  @default(pending)
+  reason    String?
+  createdAt DateTime                   @default(now())
+  updatedAt DateTime                   @updatedAt
+
+  @@index([leaderId])
+  @@index([meetingId])
+  @@index([memberId])
+  @@index([status])
+  @@map("leader_roster_requests")
 }

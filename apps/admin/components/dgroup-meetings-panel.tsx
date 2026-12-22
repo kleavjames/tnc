@@ -86,7 +86,18 @@ export function DgroupMeetingsPanel({
           <PlusIcon />
           Create Dgroup Meeting
         </Button>
-        {attended ? null : <JoinMeetingSearch memberId={leaderId} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {meetings.length > 0 ? (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={`/report/${leaderId}`} />}
+            >
+              Open report
+            </Button>
+          ) : null}
+          {attended ? null : <JoinMeetingSearch memberId={leaderId} />}
+        </div>
       </div>
 
       {meetings.length === 0 ? (

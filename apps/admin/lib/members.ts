@@ -52,6 +52,7 @@ export type Member = {
     leaderName: string;
     meetingName: string;
   } | null;
+  reportLinkActive: boolean;
 };
 
 const STATUSES = new Set<MemberStatus>(["pending", "approved", "reject"]);
@@ -193,6 +194,7 @@ function parseMember(value: unknown): Member | null {
     dgroupMeetings: meetings(record.dgroupMeetings),
     dgroupRequest,
     glc,
+    reportLinkActive: record.reportLinkActive === true,
   };
 }
 

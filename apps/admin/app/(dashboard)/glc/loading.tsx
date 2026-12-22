@@ -64,6 +64,48 @@ export default function GLCLoading() {
 function CurriculumSkeleton() {
   return (
     <div className="overflow-hidden rounded-md border bg-card">
+      <div className="md:hidden">
+        <div className="bg-foreground px-4 py-3">
+          <Skeleton className="h-4 w-28 bg-background/30" />
+        </div>
+        <div className="flex flex-col gap-3 p-3">
+          {Array.from({ length: ROW_COUNT }, (_, index) => (
+            <div
+              key={index}
+              className="flex flex-col gap-3 rounded-lg border bg-card p-3"
+            >
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-8 shrink-0 rounded-full" />
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-16" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Skeleton className="h-4 w-10" />
+                <Skeleton className="h-1.5 w-full rounded-full" />
+              </div>
+              {Array.from({ length: 2 }, (_, book) => (
+                <div key={book} className="flex flex-col gap-2">
+                  <Skeleton className="h-3 w-14" />
+                  <div className="flex flex-wrap gap-2">
+                    {Array.from({ length: 4 }, (_, session) => (
+                      <div
+                        key={session}
+                        className="flex min-w-12 flex-col items-center gap-1"
+                      >
+                        <Skeleton className="h-3 w-6" />
+                        <Skeleton className="size-4 rounded-[4px]" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="hidden md:block">
       <Table className="border-separate border-spacing-0">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -153,6 +195,7 @@ function CurriculumSkeleton() {
           ))}
         </TableBody>
       </Table>
+      </div>
     </div>
   );
 }

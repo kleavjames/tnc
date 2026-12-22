@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,6 +14,7 @@ import {
   LibraryBigIcon,
   UserGroupIcon,
   TicketIcon,
+  ClipboardListIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import {
@@ -55,6 +57,7 @@ const contentItems = [
   { title: "GLC", href: "/glc", icon: LibraryBigIcon },
   { title: "DGroups", href: "/dgroups", icon: UserGroupIcon },
   { title: "BNDC", href: "/bndc", icon: TicketIcon },
+  { title: "Pending actions", href: "/pending-actions", icon: ClipboardListIcon },
   // { title: "Media library", href: "/media", icon: FolderIcon },
 ] as const;
 
@@ -64,6 +67,27 @@ const churchItems = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const [pendingCount, setPendingCount] = React.useState(0);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/reports/roster-requests")
+      .then(async (response) => {
+        if (!response.ok) {
+          return;
+        }
+        const body: unknown = await response.json();
+        if (!cancelled && Array.isArray(body)) {
+          setPendingCount(body.length);
+        }
+      })
+      .catch(() => {
+        // Keep the last known count if the list cannot be loaded.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -100,9 +124,9 @@ export function AppSidebar() {
                       <item.icon />
                       <span className="font-semibold">{item.title}</span>
                     </SidebarMenuButton>
-                    {"badge" in item ? (
+                    {item.href === "/pending-actions" && pendingCount > 0 ? (
                       <SidebarMenuBadge className="top-1/2! -translate-y-1/2! right-2 bg-sidebar-accent text-sidebar-accent-foreground">
-                        {item?.badge as React.ReactNode}
+                        {pendingCount}
                       </SidebarMenuBadge>
                     ) : null}
                   </SidebarMenuItem>

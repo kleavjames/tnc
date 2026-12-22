@@ -8,5 +8,6 @@ import { DgroupService } from './dgroup.service.js';
   imports: [AuthModule],
   controllers: [DgroupController, PublicDgroupController],
   providers: [DgroupService],
+  exports: [DgroupService],
 })
 export class DgroupModule {}

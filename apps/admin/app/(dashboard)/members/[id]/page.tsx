@@ -18,6 +18,8 @@ import { listChurchBranches } from "@/lib/church-branches";
 import { getGlcProgress } from "@/lib/glc";
 import { getMember, type Member } from "@/lib/members";
 import { Card, CardContent } from "@repo/ui/components/card";
+import { Button } from "@repo/ui/components/button";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Member",
@@ -77,6 +79,15 @@ export default async function MemberPage({
                   membershipType={member.membershipType}
                 />
               </div>
+              {member.isDgroupLeader && member.status === "approved" ? (
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  render={<Link href={`/report/${member.id}`} />}
+                >
+                  Open report
+                </Button>
+              ) : null}
             </header>
 
             <Tabs defaultValue={activeTab} className="min-w-0 gap-8">

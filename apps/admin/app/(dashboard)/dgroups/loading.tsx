@@ -61,6 +61,60 @@ export default function DGroupsLoading() {
           <Skeleton className="h-4 w-64" />
         </div>
         <div className="overflow-hidden rounded-md border bg-card">
+          <div className="md:hidden">
+            <div className="bg-foreground px-3 py-2">
+              <Skeleton className="h-6 w-40 bg-background/30" />
+              <Skeleton className="mt-1 h-3 w-48 bg-background/20" />
+            </div>
+            <div className="border-b bg-primary/15 p-2">
+              <Skeleton className="h-8 w-full rounded-md" />
+            </div>
+            <div className="flex flex-col gap-3 p-3">
+              {Array.from({ length: ROW_COUNT }, (_, index) => {
+                const leader = index === 0;
+                return (
+                  <div
+                    key={index}
+                    className={cn(
+                      "flex flex-col gap-3 rounded-lg border p-3",
+                      leader ? LEADER_CELL : "bg-card",
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="size-8 shrink-0 rounded-full" />
+                      <div className="flex min-w-0 flex-col gap-1.5">
+                        <Skeleton
+                          className={cn("h-4", NAME_WIDTHS[index] ?? "w-32")}
+                        />
+                        {leader ? <Skeleton className="h-3 w-12" /> : null}
+                      </div>
+                    </div>
+                    {leader ? null : (
+                      <>
+                        <div className="flex flex-col gap-1">
+                          <Skeleton className="h-4 w-10" />
+                          <Skeleton className="h-1.5 w-full rounded-full" />
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {Array.from({ length: 5 }, (_, week) => (
+                            <div
+                              key={week}
+                              className="flex min-w-12 flex-col items-center gap-1"
+                            >
+                              <Skeleton className="h-3 w-10" />
+                              <Skeleton className="h-2.5 w-8" />
+                              <Skeleton className="size-4 rounded-[4px]" />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="hidden md:block">
           <Table className="border-separate border-spacing-0">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -191,6 +245,7 @@ export default function DGroupsLoading() {
               })}
             </TableBody>
           </Table>
+          </div>
         </div>
       </section>
 
