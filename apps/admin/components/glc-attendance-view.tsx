@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
+import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Card, CardContent } from "@repo/ui/components/card";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -300,6 +301,63 @@ function GlcCurriculumTable({
 }) {
   return (
     <div className="overflow-hidden rounded-md border bg-card">
+      <div className="md:hidden">
+        <div className="bg-foreground px-4 py-3 text-background">
+          <span
+            title={table.leader ? memberName(table.leader) : undefined}
+            className="block truncate text-xs font-bold tracking-[0.16em] uppercase"
+          >
+            {table.leader ? memberName(table.leader) : "No dgroup"}
+          </span>
+        </div>
+        <div className="flex flex-col gap-3 p-3">
+          {table.members.map((member) => {
+            const attended = countAttended(member, sessions, overrides);
+            const total = sessions.length;
+            return (
+              <AttendanceMemberCard
+                key={member.id}
+                avatar={
+                  <Avatar>
+                    <AvatarFallback className={avatarTone(member.id)}>
+                      {initials(member)}
+                    </AvatarFallback>
+                  </Avatar>
+                }
+                name={
+                  <Link
+                    href={`/members/${member.id}`}
+                    title={memberName(member)}
+                    className="block hover:underline"
+                  >
+                    <MarqueeName name={memberName(member)} />
+                  </Link>
+                }
+                subtitle={member.branch.branch}
+                progress={{ checked: attended, total }}
+                groups={books.map((column) => ({
+                  id: column.book.id,
+                  label: `Book ${column.book.number}`,
+                  checks: column.sessions.map((session) => {
+                    const key = `${member.id}:${session.id}`;
+                    return {
+                      id: session.id,
+                      label: `S${session.number}`,
+                      title: session.title,
+                      checked: isAttended(member, session.id, overrides),
+                      disabled: savingKey === key,
+                      ariaLabel: `${memberName(member)}, ${session.title}`,
+                      onCheckedChange: (value) =>
+                        onAttended(member, session.id, value),
+                    };
+                  }),
+                }))}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <div className="hidden md:block">
       <Table className="border-separate border-spacing-0">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -476,6 +534,7 @@ function GlcCurriculumTable({
           })}
         </TableBody>
       </Table>
+      </div>
     </div>
   );
 }

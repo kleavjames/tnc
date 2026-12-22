@@ -71,6 +71,7 @@ const memberSelect = {
       },
     },
   },
+  leaderReportLink: { select: { expiresAt: true } },
 } as const satisfies Prisma.MemberSelect;
 
 type MemberRow = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
@@ -457,14 +458,21 @@ export class MembersService {
 }
 
 function toMember(member: MemberRow, curriculum: CurriculumLevel[]) {
-  const { dgroupInvitations, glcProgress, ...rest } = member;
+  const { dgroupInvitations, glcProgress, leaderReportLink, ...rest } = member;
   return {
     ...rest,
     birthdate: member.birthdate.toISOString().slice(0, 10),
     createdAt: member.createdAt.toISOString(),
     dgroupRequest: toDgroupRequest(dgroupInvitations),
     glc: glcSummary(glcProgress, curriculum),
+    reportLinkActive: isReportLinkActive(leaderReportLink),
   };
+}
+
+function isReportLinkActive(
+  link: MemberRow['leaderReportLink'] | undefined,
+): boolean {
+  return Boolean(link && link.expiresAt.getTime() > Date.now());
 }
 
 function glcSummary(

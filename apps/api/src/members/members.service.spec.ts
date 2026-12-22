@@ -694,6 +694,54 @@ describe('MembersService', () => {
     });
   });
 
+  it('marks an unexpired leader report link as active', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        ...approvedRow,
+        dgroupMeeting: null,
+        dgroupInvitations: [],
+        glcProgress: null,
+        leaderReportLink: { expiresAt: new Date(Date.now() + 60_000) },
+      },
+    ]);
+
+    const [member] = await service({ member: { findMany } }).list({
+      status: 'approved',
+    });
+
+    expect(member?.reportLinkActive).toBe(true);
+  });
+
+  it('marks an expired or missing leader report link as inactive', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        ...approvedRow,
+        id: 'expired',
+        dgroupMeeting: null,
+        dgroupInvitations: [],
+        glcProgress: null,
+        leaderReportLink: { expiresAt: new Date(Date.now() - 60_000) },
+      },
+      {
+        ...approvedRow,
+        id: 'missing',
+        dgroupMeeting: null,
+        dgroupInvitations: [],
+        glcProgress: null,
+        leaderReportLink: null,
+      },
+    ]);
+
+    const members = await service({ member: { findMany } }).list({
+      status: 'approved',
+    });
+
+    expect(members.map((member) => member.reportLinkActive)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
   it('returns a completed GLC summary when every session is attended', async () => {
     const findUnique = vi.fn().mockResolvedValue({
       ...approvedRow,

@@ -7,5 +7,6 @@ import { GlcService } from './glc.service.js';
   imports: [AuthModule],
   controllers: [GlcController],
   providers: [GlcService],
+  exports: [GlcService],
 })
 export class GlcModule {}

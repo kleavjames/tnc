@@ -12,6 +12,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { DgroupModule } from './dgroup/dgroup.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { PushModule } from './push/push.module.js';
 import { TelnyxModule } from './telnyx/telnyx.module.js';
 
@@ -28,6 +29,7 @@ import { TelnyxModule } from './telnyx/telnyx.module.js';
     SeriesModule,
     StorageModule,
     DgroupModule,
+    ReportsModule,
     TelnyxModule,
     PushModule,
   ],
