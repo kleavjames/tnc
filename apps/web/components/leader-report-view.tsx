@@ -2,7 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { PencilIcon, SearchIcon, UserMinusIcon } from "lucide-react";
+import {
+  PencilIcon,
+  SearchIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Button } from "@repo/ui/components/button";
@@ -32,6 +37,7 @@ import {
   type DgroupMonth,
   type DgroupWeek,
 } from "@/lib/dgroup-weeks";
+import type { ChurchBranch } from "@/lib/church-branches";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
 import type {
@@ -44,6 +50,10 @@ import type {
   ReportMeeting,
   ReportPerson,
 } from "@/lib/reports";
+import {
+  CreateMemberDialog,
+  type PendingMemberTarget,
+} from "./create-member-dialog";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
@@ -71,6 +81,7 @@ export type LeaderReportPaths = {
   meeting: (meetingId: string) => string;
   availableMembers: (meetingId: string, search: string) => string;
   rosterRequest: (meetingId: string) => string;
+  pendingMember: (meetingId: string) => string;
   startGlc: (memberId: string) => string;
   glcSession: (memberId: string, sessionId: string) => string;
   memberHref?: (memberId: string) => string;
@@ -85,6 +96,8 @@ export const publicReportPaths = (token: string): LeaderReportPaths => ({
     `/api/report/${encodeURIComponent(token)}/available-members?search=${encodeURIComponent(search)}&meetingId=${encodeURIComponent(meetingId)}`,
   rosterRequest: (meetingId) =>
     `/api/report/${encodeURIComponent(token)}/meetings/${encodeURIComponent(meetingId)}/roster-requests`,
+  pendingMember: (meetingId) =>
+    `/api/report/${encodeURIComponent(token)}/meetings/${encodeURIComponent(meetingId)}/pending-members`,
   startGlc: (memberId) =>
     `/api/report/${encodeURIComponent(token)}/members/${encodeURIComponent(memberId)}/progress`,
   glcSession: (memberId, sessionId) =>
@@ -94,10 +107,12 @@ export const publicReportPaths = (token: string): LeaderReportPaths => ({
 export function LeaderReportView({
   report,
   token,
+  branches,
   currentYear,
 }: {
   report: LeaderReport;
   token: string;
+  branches: ChurchBranch[];
   currentYear: number;
 }) {
   const paths = publicReportPaths(token);
@@ -118,6 +133,8 @@ export function LeaderReportView({
               key={meeting.id}
               meeting={meeting}
               paths={paths}
+              branches={branches}
+              branchId={report.leader.branch.id}
               currentYear={currentYear}
             />
           ))
@@ -133,10 +150,14 @@ export function LeaderReportView({
 function MeetingReport({
   meeting,
   paths,
+  branches,
+  branchId,
   currentYear,
 }: {
   meeting: ReportMeeting;
   paths: LeaderReportPaths;
+  branches: ChurchBranch[];
+  branchId: string;
   currentYear: number;
 }) {
   const router = useRouter();
@@ -224,7 +245,12 @@ function MeetingReport({
             </p>
           </div>
           <div className="border-b bg-primary/15 p-2">
-            <RosterSearch meeting={meeting} paths={paths} />
+            <RosterSearch
+              meeting={meeting}
+              paths={paths}
+              branches={branches}
+              branchId={branchId}
+            />
           </div>
           <div className="flex flex-col gap-3 p-3">
             {people.map((person) => {
@@ -332,7 +358,12 @@ function MeetingReport({
                 style={lockedColumn(nameWidth)}
                 className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
               >
-                <RosterSearch meeting={meeting} paths={paths} />
+                <RosterSearch
+                  meeting={meeting}
+                  paths={paths}
+                  branches={branches}
+                  branchId={branchId}
+                />
               </TableHead>
               {columns.length > 0 ? (
                 <TableHead
@@ -515,12 +546,19 @@ function MeetingReport({
 function RosterSearch({
   meeting,
   paths,
+  branches,
+  branchId,
 }: {
   meeting: ReportMeeting;
   paths: LeaderReportPaths;
+  branches: ChurchBranch[];
+  branchId: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
+  const [creating, setCreating] = React.useState<PendingMemberTarget | null>(
+    null,
+  );
   const [results, setResults] = React.useState<ReportPerson[]>([]);
   const [searching, setSearching] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
@@ -613,9 +651,30 @@ function RosterSearch({
             <p className="text-sm text-muted-foreground">Searching...</p>
           ) : null}
           {showAddEmpty ? (
-            <p className="text-sm text-muted-foreground">
-              No available members match this search.
-            </p>
+            <div className="flex items-center justify-between gap-2 whitespace-normal">
+              <p className="min-w-0 text-sm text-muted-foreground">
+                No available members match this search.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setCreating({
+                    meetingId: meeting.id,
+                    meetingName: meeting.name,
+                    branchId,
+                    firstName: text,
+                    endpoint: paths.pendingMember(meeting.id),
+                  });
+                  setQuery("");
+                }}
+              >
+                <UserPlusIcon />
+                Add
+              </Button>
+            </div>
           ) : null}
           {results.length > 0 ? (
             <ul className="flex flex-col gap-1">
@@ -662,6 +721,16 @@ function RosterSearch({
           ) : null}
         </div>
       ) : null}
+      <CreateMemberDialog
+        open={creating !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreating(null);
+          }
+        }}
+        branches={branches}
+        pending={creating ?? undefined}
+      />
     </div>
   );
 }

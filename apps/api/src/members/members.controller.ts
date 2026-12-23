@@ -36,6 +36,16 @@ export class MembersController {
     return this.members.createAccepted(scope, body);
   }
 
+  @Post('pending')
+  @UseGuards(AuthGuard, PermissionGuard)
+  @Permission('dgroups')
+  createPendingInMeeting(
+    @BranchScope() scope: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.members.createPendingInMeeting(scope, body);
+  }
+
   @Get()
   @UseGuards(AuthGuard, PermissionGuard)
   @Permission('members')

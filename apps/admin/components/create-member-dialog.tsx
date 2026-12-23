@@ -111,16 +111,25 @@ const PERSON_FIELDS = [
   "branch",
 ] as const;
 
+export type PendingMemberTarget = {
+  meetingId: string;
+  meetingName: string;
+  branchId: string;
+  firstName: string;
+};
+
 export function CreateMemberDialog({
   open,
   onOpenChange,
   branches,
   onCreated,
+  pending,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   branches: ChurchBranch[];
   onCreated?: (memberId: string) => void | Promise<void>;
+  pending?: PendingMemberTarget;
 }) {
   const router = useRouter();
   const canWrite = useCanWrite();
@@ -129,10 +138,22 @@ export function CreateMemberDialog({
   const [errors, setErrors] = React.useState<Errors>({});
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [createdName, setCreatedName] = React.useState<string | null>(null);
   const branchOptions = branches.map((item) => ({
     value: item.id,
     label: item.branch,
+    disabled: pending ? item.id !== pending.branchId : undefined,
   }));
+
+  React.useEffect(() => {
+    if (open && pending) {
+      setValues({
+        ...emptyForm(),
+        firstName: pending.firstName,
+        branch: pending.branchId,
+      });
+    }
+  }, [open, pending]);
 
   function handleOpenChange(next: boolean) {
     if (submitting) {
@@ -143,6 +164,7 @@ export function CreateMemberDialog({
       setMeeting(null);
       setErrors({});
       setSubmitError(null);
+      setCreatedName(null);
     }
     onOpenChange(next);
   }
@@ -216,7 +238,8 @@ export function CreateMemberDialog({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const response = await fetch("/api/members", {
+      const endpoint = pending ? "/api/members/pending" : "/api/members";
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -229,7 +252,7 @@ export function CreateMemberDialog({
           gender: values.gender,
           civilStatus: values.civilStatus,
           branchId: values.branch,
-          dgroupMeetingId: meeting?.value,
+          dgroupMeetingId: pending ? pending.meetingId : meeting?.value,
           isDgroupLeader: values.isDgroupLeader,
           dgroupMeetings: values.isDgroupLeader
             ? values.meetings.map(({ name, description, days, time }) => ({
@@ -251,6 +274,13 @@ export function CreateMemberDialog({
         typeof (created as { id?: unknown }).id === "string"
           ? (created as { id: string }).id
           : null;
+      if (pending) {
+        setCreatedName(
+          `${values.firstName.trim()} ${values.lastName.trim()}`.trim(),
+        );
+        router.refresh();
+        return;
+      }
       toast.success("Member created.");
       setValues(emptyForm());
       setMeeting(null);
@@ -289,15 +319,41 @@ export function CreateMemberDialog({
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <DialogTitle className="text-lg font-semibold">
-              Create member
+              {createdName ? "Member added: pending approval" : "Create member"}
             </DialogTitle>
             <DialogDescription className="text-primary-foreground/80">
-              Add a dgroup person directly to the directory. They are accepted
-              immediately and do not go through registration.
+              {pending
+                ? "Add a new person to this dgroup. They will be saved as a pending registration until an admin approves them."
+                : "Add a dgroup person directly to the directory. They are accepted immediately and do not go through registration."}
             </DialogDescription>
           </div>
         </DialogHeader>
-        <form onSubmit={(event) => void onSubmit(event)}>
+        {createdName && pending ? (
+          <>
+            <div className="flex flex-col gap-3 px-6 py-6 text-sm text-foreground">
+              <p>
+                <span className="font-semibold">{createdName}</span> has been
+                added to{" "}
+                <span className="font-semibold">{pending.meetingName}</span>,
+                but their account is still pending.
+              </p>
+              <p className="text-muted-foreground">
+                They will appear under Pending registrations until an admin with
+                access approves or rejects them. Once approved, they will
+                automatically join this dgroup.
+              </p>
+            </div>
+            <DialogFooter className="m-0 border-t-0 bg-background px-6 pt-0 pb-6">
+              <Button type="button" onClick={() => handleOpenChange(false)}>
+                Done
+              </Button>
+            </DialogFooter>
+          </>
+        ) : null}
+        <form
+          hidden={Boolean(createdName)}
+          onSubmit={(event) => void onSubmit(event)}
+        >
           <div className="flex max-h-[calc(100vh-14rem)] flex-col gap-8 overflow-y-auto px-6 py-6 text-foreground">
             {submitError ? (
               <p

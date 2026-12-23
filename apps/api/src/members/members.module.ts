@@ -8,5 +8,6 @@ import { MembersService } from './members.service.js';
   imports: [AuthModule, TelnyxModule],
   controllers: [MembersController],
   providers: [MembersService],
+  exports: [MembersService],
 })
 export class MembersModule {}

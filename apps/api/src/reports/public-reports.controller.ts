@@ -55,6 +55,15 @@ export class PublicReportsController {
     return this.reports.createPublicRosterRequest(token, meetingId, body);
   }
 
+  @Post(':token/meetings/:meetingId/pending-members')
+  createPendingMember(
+    @Param('token') token: string,
+    @Param('meetingId') meetingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.reports.createPublicPendingMember(token, meetingId, body);
+  }
+
   @Post(':token/members/:memberId/progress')
   startGlc(
     @Param('token') token: string,

@@ -5,6 +5,7 @@ import { BreadcrumbCurrent } from "@/components/admin-breadcrumbs";
 import { LeaderReportLinkCard } from "@/components/leader-report-link-card";
 import { LeaderReportView } from "@/components/leader-report-view";
 import { WriteAccessProvider } from "@/components/write-access";
+import { listChurchBranches } from "@/lib/church-branches";
 import { memberName } from "@/lib/member-display";
 import { getLeaderReport, getReportLink } from "@/lib/reports";
 import { requirePermission } from "@/lib/require-permission";
@@ -20,9 +21,10 @@ export default async function LeaderReportPage({
 }) {
   const { canWrite } = await requirePermission("dgroups");
   const { id } = await params;
-  const [report, link] = await Promise.all([
+  const [report, link, branches] = await Promise.all([
     getLeaderReport(id),
     getReportLink(id).catch(() => null),
+    listChurchBranches(),
   ]);
   if (!report) {
     notFound();
@@ -57,6 +59,7 @@ export default async function LeaderReportPage({
         <LeaderReportView
           report={report}
           leaderId={report.leader.id}
+          branches={branches}
           currentYear={new Date().getFullYear()}
         />
       </div>

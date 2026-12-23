@@ -25,7 +25,7 @@ export function ChoiceGroup<T extends string>({
     | "icon-sm"
     | "icon-lg";
   value: T | null;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; disabled?: boolean }[];
   invalid?: boolean;
   onChange: (value: T) => void;
 }) {
@@ -47,6 +47,7 @@ export function ChoiceGroup<T extends string>({
             size={size}
             variant={selected ? "default" : "outline"}
             aria-pressed={selected}
+            disabled={option.disabled}
             className="rounded-full px-4"
             onClick={() => onChange(option.value)}
           >
