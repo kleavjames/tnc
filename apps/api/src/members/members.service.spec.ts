@@ -298,6 +298,74 @@ describe('MembersService', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('creates a pending member invited to the leader meeting in the leader branch', async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: 'm1',
+      membershipId: null,
+      status: 'pending',
+    });
+    const invite = vi.fn().mockResolvedValue({ id: 'inv1' });
+    const result = await service(
+      withTransaction({
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'r1' }) },
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leader: {
+              isDgroupLeader: true,
+              status: 'approved',
+              branchId: 'b-a',
+            },
+          }),
+        },
+        dgroupInvitation: { create: invite },
+      }),
+    ).createPendingInMeeting('b-a', {
+      ...body,
+      branchId: 'b-b',
+      dgroupMeetingId: 'meet1',
+    });
+
+    const { data } = create.mock.calls[0][0];
+    expect(data.branchId).toBe('b-a');
+    expect(data.status).toBe('pending');
+    expect(data.membershipType).toBe('dgroup');
+    expect(data.dgroupMeetingId).toBeUndefined();
+    expect(invite).toHaveBeenCalledWith({
+      data: { meetingId: 'meet1', memberId: 'm1', status: 'pending' },
+    });
+    expect(result).toEqual({ id: 'm1', membershipId: null, status: 'pending' });
+  });
+
+  it('rejects a pending member for a meeting outside the branch scope', async () => {
+    const create = vi.fn();
+    await expect(
+      service({
+        member: { findFirst: vi.fn().mockResolvedValue(null), create },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leader: {
+              isDgroupLeader: true,
+              status: 'approved',
+              branchId: 'b-b',
+            },
+          }),
+        },
+      }).createPendingInMeeting('b-a', { ...body, dgroupMeetingId: 'meet1' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('requires a meeting for a pending member from a report', async () => {
+    const create = vi.fn();
+    await expect(
+      service({ member: { create } }).createPendingInMeeting(undefined, body),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('assigns a membership id when approving a member who has none', async () => {
     const update = vi.fn().mockResolvedValue({
       ...approvedRow,

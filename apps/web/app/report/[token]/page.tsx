@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { LeaderReportView } from "@/components/leader-report-view";
+import { listChurchBranches } from "@/lib/church-branches";
 import { memberName } from "@/lib/member-display";
 import { getPublicReport } from "@/lib/reports";
 
@@ -9,7 +10,10 @@ export default async function PublicLeaderReportPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const report = await getPublicReport(token);
+  const [report, branches] = await Promise.all([
+    getPublicReport(token),
+    listChurchBranches(),
+  ]);
   if (!report) {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-3 px-6 py-16 text-center">
@@ -46,6 +50,7 @@ export default async function PublicLeaderReportPage({
       <LeaderReportView
         report={report}
         token={token}
+        branches={branches}
         currentYear={new Date().getFullYear()}
       />
     </main>

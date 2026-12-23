@@ -3,7 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PencilIcon, SearchIcon, UserMinusIcon } from "lucide-react";
+import {
+  PencilIcon,
+  SearchIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
@@ -46,6 +51,11 @@ import type {
   ReportMeeting,
   ReportPerson,
 } from "@/lib/reports";
+import type { ChurchBranch } from "@/lib/church-branches";
+import {
+  CreateMemberDialog,
+  type PendingMemberTarget,
+} from "./create-member-dialog";
 import { useCanWrite } from "./write-access";
 
 const MEMBER_COLUMN = "14rem";
@@ -99,11 +109,13 @@ export function LeaderReportView({
   report,
   paths: pathsProp,
   leaderId,
+  branches,
   currentYear,
 }: {
   report: LeaderReport;
   paths?: LeaderReportPaths;
   leaderId?: string;
+  branches: ChurchBranch[];
   currentYear: number;
 }) {
   const paths = pathsProp ?? adminReportPaths(leaderId ?? report.leader.id);
@@ -124,6 +136,8 @@ export function LeaderReportView({
               key={meeting.id}
               meeting={meeting}
               paths={paths}
+              branches={branches}
+              branchId={report.leader.branch.id}
               currentYear={currentYear}
             />
           ))
@@ -139,10 +153,14 @@ export function LeaderReportView({
 function MeetingReport({
   meeting,
   paths,
+  branches,
+  branchId,
   currentYear,
 }: {
   meeting: ReportMeeting;
   paths: LeaderReportPaths;
+  branches: ChurchBranch[];
+  branchId: string;
   currentYear: number;
 }) {
   const router = useRouter();
@@ -239,7 +257,12 @@ function MeetingReport({
           </div>
           {canWrite ? (
             <div className="border-b bg-primary/15 p-2">
-              <RosterSearch meeting={meeting} paths={paths} />
+              <RosterSearch
+                meeting={meeting}
+                paths={paths}
+                branches={branches}
+                branchId={branchId}
+              />
             </div>
           ) : null}
           <div className="flex flex-col gap-3 p-3">
@@ -349,7 +372,12 @@ function MeetingReport({
                   style={lockedColumn(nameWidth)}
                   className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
                 >
-                  <RosterSearch meeting={meeting} paths={paths} />
+                  <RosterSearch
+                    meeting={meeting}
+                    paths={paths}
+                    branches={branches}
+                    branchId={branchId}
+                  />
                 </TableHead>
                 {columns.length > 0 ? (
                   <TableHead
@@ -533,12 +561,19 @@ function MeetingReport({
 function RosterSearch({
   meeting,
   paths,
+  branches,
+  branchId,
 }: {
   meeting: ReportMeeting;
   paths: LeaderReportPaths;
+  branches: ChurchBranch[];
+  branchId: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
+  const [creating, setCreating] = React.useState<PendingMemberTarget | null>(
+    null,
+  );
   const [results, setResults] = React.useState<ReportPerson[]>([]);
   const [searching, setSearching] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
@@ -632,9 +667,29 @@ function RosterSearch({
             <p className="text-sm text-muted-foreground">Searching...</p>
           ) : null}
           {showAddEmpty ? (
-            <p className="text-sm text-muted-foreground">
-              No available members match this search.
-            </p>
+            <div className="flex items-center justify-between gap-2 whitespace-normal">
+              <p className="min-w-0 text-sm text-muted-foreground">
+                No available members match this search.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setCreating({
+                    meetingId: meeting.id,
+                    meetingName: meeting.name,
+                    branchId,
+                    firstName: text,
+                  });
+                  setQuery("");
+                }}
+              >
+                <UserPlusIcon />
+                Add
+              </Button>
+            </div>
           ) : null}
           {results.length > 0 ? (
             <ul className="flex flex-col gap-1">
@@ -681,6 +736,16 @@ function RosterSearch({
           ) : null}
         </div>
       ) : null}
+      <CreateMemberDialog
+        open={creating !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreating(null);
+          }
+        }}
+        branches={branches}
+        pending={creating ?? undefined}
+      />
     </div>
   );
 }

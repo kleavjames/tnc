@@ -10,8 +10,14 @@ function service(
   prisma: object,
   dgroup: object = {},
   glc: object = {},
+  members: object = {},
 ) {
-  return new ReportsService(prisma as never, dgroup as never, glc as never);
+  return new ReportsService(
+    prisma as never,
+    dgroup as never,
+    glc as never,
+    members as never,
+  );
 }
 
 const leader = {
@@ -329,5 +335,71 @@ describe('ReportsService', () => {
         type: 'invite',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('creates a pending member for a meeting led by the public token leader', async () => {
+    const createPendingInMeeting = vi.fn().mockResolvedValue({
+      id: 'm2',
+      membershipId: null,
+      status: 'pending',
+    });
+    const result = await service(
+      {
+        leaderReportLink: {
+          findUnique: vi.fn().mockResolvedValue({
+            expiresAt: new Date(Date.now() + 60_000),
+            leader,
+          }),
+        },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'meet1',
+            leaderId: 'leader1',
+          }),
+        },
+      },
+      {},
+      {},
+      { createPendingInMeeting },
+    ).createPublicPendingMember('valid-token', 'meet1', {
+      firstName: 'Mara',
+      lastName: 'Santos',
+      dgroupMeetingId: 'other-meet',
+    });
+
+    expect(createPendingInMeeting).toHaveBeenCalledWith(undefined, {
+      firstName: 'Mara',
+      lastName: 'Santos',
+      dgroupMeetingId: 'meet1',
+    });
+    expect(result).toEqual({ id: 'm2', membershipId: null, status: 'pending' });
+  });
+
+  it('does not let a public token create a pending member for another leader meeting', async () => {
+    const createPendingInMeeting = vi.fn();
+    await expect(
+      service(
+        {
+          leaderReportLink: {
+            findUnique: vi.fn().mockResolvedValue({
+              expiresAt: new Date(Date.now() + 60_000),
+              leader,
+            }),
+          },
+          dgroupMeeting: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 'meet2',
+              leaderId: 'leader2',
+            }),
+          },
+        },
+        {},
+        {},
+        { createPendingInMeeting },
+      ).createPublicPendingMember('valid-token', 'meet2', {
+        firstName: 'Mara',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(createPendingInMeeting).not.toHaveBeenCalled();
   });
 });

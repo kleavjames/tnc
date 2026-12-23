@@ -252,6 +252,47 @@ export class MembersService {
     });
   }
 
+  /** Added from a leader report. Waits for approval, then joins the meeting. */
+  async createPendingInMeeting(scope: string | undefined, body: unknown) {
+    const { dgroupMeetings, dgroupMeetingId, ...profile } =
+      parseMemberCreate(body);
+    if (!dgroupMeetingId) {
+      throw new BadRequestException('dgroupMeetingId is required');
+    }
+    profile.branchId = await this.requireJoinableMeeting(
+      dgroupMeetingId,
+      scope,
+    );
+    await this.requireUniqueName(profile.firstName, profile.lastName);
+
+    const role = await this.prisma.role.findUnique({
+      where: { name: DEFAULT_ROLE },
+      select: { id: true },
+    });
+
+    return this.prisma.$transaction(async (tx) => {
+      const member = await tx.member.create({
+        data: {
+          ...profile,
+          membershipType: 'dgroup',
+          status: 'pending',
+          roles: role ? { connect: { id: role.id } } : undefined,
+          dgroupMeetings:
+            dgroupMeetings.length > 0 ? { create: dgroupMeetings } : undefined,
+        },
+        select: { id: true, membershipId: true, status: true },
+      });
+      await tx.dgroupInvitation.create({
+        data: {
+          meetingId: dgroupMeetingId,
+          memberId: member.id,
+          status: 'pending',
+        },
+      });
+      return member;
+    });
+  }
+
   async update(scope: string | undefined, id: string, body: unknown) {
     const data = parseMemberUpdate(body);
     await this.requireInScope(id, scope);
@@ -460,6 +501,7 @@ export class MembersService {
     ) {
       throw new BadRequestException('dgroupMeetingId is invalid');
     }
+    return meeting.leader.branchId;
   }
 
   /** 404 when the member is missing or belongs to another branch than `scope`. */

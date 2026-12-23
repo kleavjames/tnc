@@ -7,6 +7,7 @@ import { createSessionToken, hashToken } from '../auth/password.js';
 import { DgroupService } from '../dgroup/dgroup.service.js';
 import { parseMeetingUpdate } from '../dgroup/dgroup.input.js';
 import { GlcService } from '../glc/glc.service.js';
+import { MembersService } from '../members/members.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   parseLeaderId,
@@ -49,6 +50,7 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly dgroup: DgroupService,
     private readonly glc: GlcService,
+    private readonly members: MembersService,
   ) {}
 
   async getLeaderReport(scope: string | undefined, leaderId: unknown) {
@@ -180,6 +182,19 @@ export class ReportsService {
       meetingId,
     });
     return this.createRosterRequest(leaderId, parsed);
+  }
+
+  async createPublicPendingMember(
+    token: unknown,
+    meetingId: string,
+    body: unknown,
+  ) {
+    const leaderId = await this.requireTokenLeader(token);
+    await this.requireLedMeeting(leaderId, meetingId);
+    return this.members.createPendingInMeeting(undefined, {
+      ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}),
+      dgroupMeetingId: meetingId,
+    });
   }
 
   async createAdminRosterRequest(
