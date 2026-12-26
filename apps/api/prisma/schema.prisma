@@ -205,6 +205,14 @@ model ChurchBranch {
   @@map("church_branches")
 }
 
+/// How often a dgroup meets. Weekly tracks each calendar week.
+/// The others track that many meetings a month, on any date.
+enum DgroupFrequency {
+  weekly
+  twice_monthly
+  thrice_monthly
+}
+
 /// Recurring small-group meeting. `time` is a clock label such as "19:00".
 model DgroupMeeting {
   id          String   @id @default(cuid())
@@ -212,6 +220,7 @@ model DgroupMeeting {
   description String   @default("")
   days        Weekday[]
   time        String
+  frequency   DgroupFrequency @default(weekly)
   leaderId     String
   leader       Member              @relation("LedMeetings", fields: [leaderId], references: [id], onDelete: Cascade)
   members      Member[]            @relation("AttendsMeeting")
@@ -256,6 +265,7 @@ model DgroupAttendance {
   memberId  String
   member    Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
   /// Calendar day only. Stored as the first day of that week column.
+  /// Meeting n of a 2x or 3x a month group is stored as week n.
   date      DateTime      @db.Date
 
   @@unique([meetingId, memberId, date])

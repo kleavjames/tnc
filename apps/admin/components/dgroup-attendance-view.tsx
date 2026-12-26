@@ -32,8 +32,11 @@ import type {
   DgroupRoster,
 } from "@/lib/dgroup-types";
 import {
+  checkGroups,
+  columnLabel,
   defaultYear,
-  monthsForYear,
+  frequencyLabel,
+  monthsForFrequency,
   yearsThrough,
   type DgroupMonth,
   type DgroupWeek,
@@ -74,8 +77,6 @@ export function DgroupAttendanceView({
   const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
   const [savingKey, setSavingKey] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const months = monthsForYear(year);
-  const columns = weekColumns(months);
   const branches = branchOptions(rosters);
   const selectedBranch = branches.some((branch) => branch.value === branchId)
     ? branchId
@@ -149,7 +150,7 @@ export function DgroupAttendanceView({
         </p>
         <h1 className="text-3xl font-bold tracking-tight">DGroups</h1>
         <p className="text-sm text-muted-foreground">
-          Weekly attendance for the members in each dgroup.
+          Attendance for the members in each dgroup.
         </p>
       </div>
 
@@ -235,8 +236,6 @@ export function DgroupAttendanceView({
               key={roster.id}
               roster={roster}
               year={year}
-              months={months}
-              columns={columns}
               overrides={overrides}
               savingKey={savingKey}
               onCheckedChange={(personId, week, attended) =>
@@ -293,16 +292,12 @@ export function DgroupAttendanceView({
 function DgroupTable({
   roster,
   year,
-  months,
-  columns,
   overrides,
   savingKey,
   onCheckedChange,
 }: {
   roster: DgroupRoster;
   year: number;
-  months: DgroupMonth[];
-  columns: WeekColumn[];
   overrides: Record<string, boolean>;
   savingKey: string | null;
   onCheckedChange: (
@@ -318,6 +313,8 @@ function DgroupTable({
   const [addingId, setAddingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const requestId = React.useRef(0);
+  const months = monthsForFrequency(year, roster.frequency);
+  const columns = weekColumns(months);
   const people = rosterRows(roster);
   const nameWidth = `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`;
   const text = query.trim();
@@ -469,39 +466,37 @@ function DgroupTable({
                   groups={
                     person.leader
                       ? undefined
-                      : [
-                          {
-                            id: "weeks",
-                            checks: columns.map((column) => {
-                              const key = checkKey(
+                      : checkGroups(
+                          columns.map((column) => {
+                            const key = checkKey(
+                              roster.id,
+                              person.id,
+                              column.week.id,
+                            );
+                            const monthName =
+                              months[column.monthIndex]?.name ?? "month";
+                            return {
+                              id: column.week.id,
+                              ...columnLabel(column.week, roster.frequency),
+                              checked: isChecked(
                                 roster.id,
-                                person.id,
-                                column.week.id,
-                              );
-                              const monthName =
-                                months[column.monthIndex]?.name ?? "month";
-                              return {
-                                id: column.week.id,
-                                label: `Week ${column.week.number}`,
-                                detail: `${column.week.startDay}–${column.week.endDay}`,
-                                checked: isChecked(
-                                  roster.id,
-                                  person,
+                                person,
+                                column.week,
+                                overrides,
+                              ),
+                              disabled: savingKey === key,
+                              ariaLabel: `${memberName(person)}, ${monthName} ${columnLabel(column.week, roster.frequency).label.toLowerCase()}`,
+                              onCheckedChange: (attended) =>
+                                onCheckedChange(
+                                  person.id,
                                   column.week,
-                                  overrides,
+                                  attended,
                                 ),
-                                disabled: savingKey === key,
-                                ariaLabel: `${memberName(person)}, ${monthName} week ${column.week.number}`,
-                                onCheckedChange: (attended) =>
-                                  onCheckedChange(
-                                    person.id,
-                                    column.week,
-                                    attended,
-                                  ),
-                              };
-                            }),
-                          },
-                        ]
+                            };
+                          }),
+                          months,
+                          roster.frequency,
+                        )
                   }
                 />
               );
@@ -571,21 +566,24 @@ function DgroupTable({
               >
                 Progress
               </TableHead>
-              {columns.map((column) => (
-                <TableHead
-                  key={column.week.id}
-                  className={cn(
-                    "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
-                    monthTone(column.monthIndex),
-                    column.lastInMonth && "border-r",
-                  )}
-                >
-                  Week {column.week.number}
-                  <span className="block">
-                    {column.week.startDay}–{column.week.endDay}
-                  </span>
-                </TableHead>
-              ))}
+              {columns.map((column) => {
+                const heading = columnLabel(column.week, roster.frequency);
+                return (
+                  <TableHead
+                    key={column.week.id}
+                    className={cn(
+                      "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                      monthTone(column.monthIndex),
+                      column.lastInMonth && "border-r",
+                    )}
+                  >
+                    {heading.label}
+                    {heading.detail ? (
+                      <span className="block">{heading.detail}</span>
+                    ) : null}
+                  </TableHead>
+                );
+              })}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -690,7 +688,7 @@ function DgroupTable({
                                 overrides,
                               )}
                               disabled={savingKey === key}
-                              aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
+                              aria-label={`${memberName(person)}, ${monthName} ${columnLabel(column.week, roster.frequency).label.toLowerCase()}`}
                               onCheckedChange={(value) =>
                                 onCheckedChange(
                                   person.id,
@@ -920,6 +918,7 @@ function checkKey(meetingId: string, personId: string, weekId: string): string {
 
 function meetingHeaderMeta(roster: DgroupRoster, year: number): string {
   return [
+    frequencyLabel(roster.frequency),
     roster.days.map(labelize).join(", "),
     formatTime(roster.time),
     String(year),

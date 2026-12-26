@@ -50,6 +50,41 @@ function assignPrisma(
   };
 }
 
+/** A 2x a month meeting backed by an in-memory list of attendance dates. */
+function monthly(initial: string[]) {
+  let dates = [...initial];
+  const day = (date: Date) => date.toISOString().slice(0, 10);
+  type Range = { gte: Date; lt?: Date; lte?: Date; notIn?: Date[] };
+  const matches = (value: string, range: Range) =>
+    value >= day(range.gte) &&
+    (!range.lt || value < day(range.lt)) &&
+    (!range.lte || value <= day(range.lte)) &&
+    !range.notIn?.some((date) => day(date) === value);
+  const add = (date: Date) => {
+    dates = [...new Set([...dates, day(date)])].sort();
+  };
+  const dgroup = service({
+    $transaction: (steps: Promise<unknown>[]) => Promise.all(steps),
+    dgroupMeeting: {
+      findUnique: async () => ({ ...meeting, frequency: 'twice_monthly' }),
+    },
+    dgroupAttendance: {
+      findMany: async ({ where }: { where: { date: Range } }) =>
+        dates
+          .filter((value) => matches(value, where.date))
+          .map((value) => ({ date: new Date(`${value}T00:00:00.000Z`) })),
+      createMany: async ({ data }: { data: { date: Date }[] }) =>
+        data.forEach((row) => add(row.date)),
+      upsert: async ({ create }: { create: { date: Date } }) =>
+        add(create.date),
+      deleteMany: async ({ where }: { where: { date: Range } }) => {
+        dates = dates.filter((value) => !matches(value, where.date));
+      },
+    },
+  });
+  return { dgroup, stored: () => dates };
+}
+
 describe('DgroupService', () => {
   it('creates a meeting and marks the member as a dgroup leader', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'meet2' });
@@ -80,6 +115,7 @@ describe('DgroupService', () => {
         description: 'Friday group',
         days: ['monday', 'friday'],
         time: '19:00',
+        frequency: 'weekly',
         leaderId: 'm2',
       },
       select: {
@@ -88,6 +124,7 @@ describe('DgroupService', () => {
         description: true,
         days: true,
         time: true,
+        frequency: true,
       },
     });
   });
@@ -151,6 +188,7 @@ describe('DgroupService', () => {
         description: true,
         days: true,
         time: true,
+        frequency: true,
       },
     });
   });
@@ -218,6 +256,7 @@ describe('DgroupService', () => {
         name: true,
         days: true,
         time: true,
+        frequency: true,
         leader: {
           select: {
             id: true,
@@ -245,6 +284,7 @@ describe('DgroupService', () => {
         name: 'Youth',
         days: ['friday'],
         time: '19:00',
+        frequency: 'weekly',
         leader: {
           id: 'leader',
           firstName: 'Ada',
@@ -268,6 +308,7 @@ describe('DgroupService', () => {
         name: 'Youth',
         days: ['friday'],
         time: '19:00',
+        frequency: 'weekly',
         branch: { id: 'b1', branch: 'Main' },
         leader: {
           id: 'leader',
@@ -397,6 +438,105 @@ describe('DgroupService', () => {
     });
   });
 
+  it('saves the frequency on create and update, and rejects unknown ones', async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const update = vi.fn().mockResolvedValue({});
+    const dgroup = service(
+      withTransaction({
+        member: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'm2' }),
+          update: vi.fn(),
+        },
+        dgroupMeeting: {
+          findUnique: vi.fn().mockResolvedValue(meeting),
+          create,
+          update,
+        },
+      }),
+    );
+    const body = {
+      leaderId: 'm2',
+      name: 'Youth',
+      days: ['friday'],
+      time: '19:00',
+    };
+
+    await dgroup.createMeeting(undefined, {
+      ...body,
+      frequency: 'twice_monthly',
+    });
+    expect(create.mock.calls[0]![0].data.frequency).toBe('twice_monthly');
+
+    await dgroup.updateMeeting(undefined, 'meet1', {
+      ...body,
+      frequency: 'thrice_monthly',
+    });
+    expect(update.mock.calls[0]![0].data.frequency).toBe('thrice_monthly');
+
+    // Left out means "keep the current one". Prisma ignores undefined.
+    await dgroup.updateMeeting(undefined, 'meet1', body);
+    expect(update.mock.calls[1]![0].data.frequency).toBeUndefined();
+
+    await expect(
+      dgroup.updateMeeting(undefined, 'meet1', { ...body, frequency: 'daily' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('settles a carried-over month before clearing one box', async () => {
+    const { dgroup, stored } = monthly(['2026-12-15', '2026-12-22']);
+
+    await dgroup.setAttendance(undefined, 'meet1', {
+      memberId: 'leader',
+      date: '2026-12-01',
+      attended: false,
+    });
+
+    expect(stored()).toEqual(['2026-12-08']);
+  });
+
+  it('settles a full weekly month before clearing one box', async () => {
+    const { dgroup, stored } = monthly([
+      '2026-12-01',
+      '2026-12-08',
+      '2026-12-15',
+      '2026-12-22',
+      '2026-12-29',
+    ]);
+
+    await dgroup.setAttendance(undefined, 'meet1', {
+      memberId: 'leader',
+      date: '2026-12-08',
+      attended: false,
+    });
+
+    expect(stored()).toEqual(['2026-12-01']);
+  });
+
+  it('checks a box without moving the others', async () => {
+    const { dgroup, stored } = monthly(['2026-11-22', '2026-12-08']);
+
+    await dgroup.setAttendance(undefined, 'meet1', {
+      memberId: 'leader',
+      date: '2026-12-01',
+      attended: true,
+    });
+
+    expect(stored()).toEqual(['2026-11-22', '2026-12-01', '2026-12-08']);
+  });
+
+  it('rejects a week the group no longer tracks', async () => {
+    const { dgroup, stored } = monthly(['2026-12-01']);
+
+    await expect(
+      dgroup.setAttendance(undefined, 'meet1', {
+        memberId: 'leader',
+        date: '2026-12-15',
+        attended: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(stored()).toEqual(['2026-12-01']);
+  });
+
   it('rejects attendance for someone outside the meeting', async () => {
     const upsert = vi.fn();
     const dgroup = service({
@@ -456,6 +596,7 @@ describe('DgroupService', () => {
             description: true,
             days: true,
             time: true,
+            frequency: true,
             leader: { select: attendeeFields },
             members: {
               orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
@@ -500,6 +641,7 @@ describe('DgroupService', () => {
         description: true,
         days: true,
         time: true,
+        frequency: true,
         members: {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
           select: {

@@ -1,5 +1,26 @@
 export const TRACKING_START_YEAR = 2026;
 
+export const DGROUP_FREQUENCIES = [
+  { value: "weekly", label: "Every week" },
+  { value: "twice_monthly", label: "2x a month" },
+  { value: "thrice_monthly", label: "3x a month" },
+] as const;
+
+export type DgroupFrequency = (typeof DGROUP_FREQUENCIES)[number]["value"];
+
+/** Anything unknown or missing reads as weekly, the default for every meeting. */
+export function parseFrequency(value: unknown): DgroupFrequency {
+  return (
+    DGROUP_FREQUENCIES.find((item) => item.value === value)?.value ?? "weekly"
+  );
+}
+
+export function frequencyLabel(frequency: DgroupFrequency): string {
+  return (
+    DGROUP_FREQUENCIES.find((item) => item.value === frequency)?.label ?? ""
+  );
+}
+
 const MONTH_NAMES = [
   "January",
   "February",
@@ -52,6 +73,63 @@ export function monthsForYear(year: number): DgroupMonth[] {
       ? [11]
       : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   return indexes.map((month) => monthColumns(year, month));
+}
+
+/**
+ * Months with one column per checkbox. A 2x or 3x a month group is not tied to
+ * dates: its meeting n is stored as week n, so it uses the first n weeks.
+ */
+export function monthsForFrequency(
+  year: number,
+  frequency: DgroupFrequency,
+): DgroupMonth[] {
+  const months = monthsForYear(year);
+  if (frequency === "weekly") {
+    return months;
+  }
+  const count = frequency === "twice_monthly" ? 2 : 3;
+  return months.map((month) => ({
+    ...month,
+    weeks: month.weeks.slice(0, count),
+  }));
+}
+
+/** Column heading. Only weekly groups show a date range. */
+export function columnLabel(
+  week: DgroupWeek,
+  frequency: DgroupFrequency,
+): { label: string; detail?: string } {
+  return frequency === "weekly"
+    ? {
+        label: `Week ${week.number}`,
+        detail: `${week.startDay}–${week.endDay}`,
+      }
+    : { label: `Meeting ${week.number}` };
+}
+
+/**
+ * Groups one person's checkboxes for the phone card. Undated meetings sit under
+ * their month name, since "Meeting 1" repeats every month.
+ */
+export function checkGroups<T>(
+  checks: T[],
+  months: DgroupMonth[],
+  frequency: DgroupFrequency,
+): { id: string; label?: string; checks: T[] }[] {
+  if (frequency === "weekly") {
+    return [{ id: "weeks", checks }];
+  }
+  let start = 0;
+  return months.map((month) => {
+    const end = start + month.weeks.length;
+    const group = {
+      id: month.id,
+      label: month.name,
+      checks: checks.slice(start, end),
+    };
+    start = end;
+    return group;
+  });
 }
 
 function isoDate(year: number, month: number, day: number): string {

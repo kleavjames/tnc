@@ -41,7 +41,7 @@ export default function DGroupsLoading() {
         </p>
         <h1 className="text-3xl font-bold tracking-tight">DGroups</h1>
         <p className="text-sm text-muted-foreground">
-          Weekly attendance for the members in each dgroup.
+          Attendance for the members in each dgroup.
         </p>
       </div>
 
