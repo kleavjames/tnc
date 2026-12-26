@@ -360,6 +360,17 @@ export class DgroupService {
     });
   }
 
+  /** One approved leader's meetings. Public, so an unknown leader is just empty. */
+  meetingsOfLeader(leaderId: string) {
+    return this.prisma.dgroupMeeting.findMany({
+      where: {
+        leader: { id: leaderId, isDgroupLeader: true, status: 'approved' },
+      },
+      orderBy: { name: 'asc' },
+      select: leaderMeetingSelect,
+    });
+  }
+
   async availableMembers(
     scope: string | undefined,
     search?: unknown,

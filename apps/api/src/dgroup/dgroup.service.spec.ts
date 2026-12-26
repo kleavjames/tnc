@@ -587,6 +587,25 @@ describe('DgroupService', () => {
     });
   });
 
+  it('lists the meetings of one approved dgroup leader', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await service({ dgroupMeeting: { findMany } }).meetingsOfLeader('lead1');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        leader: { id: 'lead1', isDgroupLeader: true, status: 'approved' },
+      },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        days: true,
+        time: true,
+        leader: { select: { firstName: true, lastName: true } },
+      },
+    });
+  });
+
   it('returns no search results until there is a query', async () => {
     const findMany = vi.fn();
     const dgroup = service({ member: { findMany } });
