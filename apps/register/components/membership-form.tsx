@@ -16,9 +16,13 @@ import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
 import { cn } from "@repo/ui/lib/utils";
 import { ChoiceGroup } from "@repo/ui/choice-group";
-import { JoinDgroupField } from "@/components/join-dgroup-field";
+import {
+  InvitedDgroupField,
+  JoinDgroupField,
+} from "@/components/join-dgroup-field";
 import type { ChurchBranch } from "@/lib/church-branches";
 import { registerMember } from "@/lib/register-member";
+import type { LeaderMeeting } from "@/lib/search-leader-meetings";
 
 const cardClass =
   "[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]";
@@ -88,9 +92,10 @@ const PERSON_FIELDS = [
   "gender",
   "civilStatus",
   "branch",
+  "dgroupMeetingId",
 ] as const;
 
-function emptyForm(): FormValues {
+function emptyForm(dgroupMeetingId: string | null = null): FormValues {
   return {
     firstName: "",
     lastName: "",
@@ -101,7 +106,7 @@ function emptyForm(): FormValues {
     gender: null,
     civilStatus: null,
     branch: null,
-    dgroupMeetingId: null,
+    dgroupMeetingId,
     isDgroupLeader: false,
     meetings: [],
   };
@@ -184,13 +189,21 @@ function firstErrorId(errors: Errors, meetings: Meeting[]): string | null {
 export function MembershipForm({
   branches,
   membershipType = "member",
+  invitedMeetings,
 }: {
   /** Null when the branches could not be loaded. */
   branches: ChurchBranch[] | null;
   membershipType?: "member" | "dgroup";
+  /** Meetings of the leader whose link was opened. Empty when it is not usable. */
+  invitedMeetings?: LeaderMeeting[];
 }) {
   const isDgroupJoin = membershipType === "dgroup";
-  const [values, setValues] = useState<FormValues>(emptyForm);
+  const isInvited = invitedMeetings !== undefined && invitedMeetings.length > 0;
+  const invitedMeetingId =
+    invitedMeetings?.length === 1 ? (invitedMeetings[0]?.id ?? null) : null;
+  const [values, setValues] = useState<FormValues>(() =>
+    emptyForm(invitedMeetingId),
+  );
   const [errors, setErrors] = useState<Errors>({});
   const [submittedName, setSubmittedName] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -271,6 +284,9 @@ export function MembershipForm({
     event.preventDefault();
     if (submitting) return;
     const nextErrors = validate(values);
+    if (isInvited && !values.dgroupMeetingId) {
+      nextErrors.dgroupMeetingId = "Choose a dgroup meeting.";
+    }
     setErrors(nextErrors);
     const errorId = firstErrorId(nextErrors, values.meetings);
     if (errorId) {
@@ -313,7 +329,7 @@ export function MembershipForm({
   }
 
   function registerAnother() {
-    setValues(emptyForm());
+    setValues(emptyForm(invitedMeetingId));
     setErrors({});
     setSubmitError(null);
     setSubmittedName(null);
@@ -561,10 +577,31 @@ export function MembershipForm({
                 <FieldError>{errors.branch}</FieldError>
               </Field>
 
-              <JoinDgroupField
-                meetingId={values.dgroupMeetingId}
-                onChange={(dgroupMeetingId) => patch({ dgroupMeetingId })}
-              />
+              {isInvited ? (
+                <InvitedDgroupField
+                  id="dgroupMeetingId"
+                  meetings={invitedMeetings}
+                  meetingId={values.dgroupMeetingId}
+                  error={errors.dgroupMeetingId}
+                  onChange={(dgroupMeetingId) => {
+                    patch({ dgroupMeetingId });
+                    clearError("dgroupMeetingId");
+                  }}
+                />
+              ) : (
+                <>
+                  {invitedMeetings ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      This invite link is not available right now. You can search
+                      for your dgroup leader below.
+                    </p>
+                  ) : null}
+                  <JoinDgroupField
+                    meetingId={values.dgroupMeetingId}
+                    onChange={(dgroupMeetingId) => patch({ dgroupMeetingId })}
+                  />
+                </>
+              )}
 
               {!isDgroupJoin ? (
                 <Field>

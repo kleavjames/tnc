@@ -10,6 +10,7 @@ import type {
   DgroupRoster,
   LeaderDgroupMeeting,
 } from "./dgroup-types";
+import { parseFrequency } from "./dgroup-weeks";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
 export async function listDgroupMeetings(): Promise<DgroupMeetingOption[]> {
@@ -154,6 +155,7 @@ function parseRoster(value: unknown): DgroupRoster | null {
     name: record.name,
     time: record.time,
     days: stringList(record.days),
+    frequency: parseFrequency(record.frequency),
     branch,
     leader,
     members,
@@ -251,7 +253,13 @@ function leaderMeeting(value: unknown): LeaderDgroupMeeting | null {
   if (!pending) {
     return null;
   }
-  return { ...meeting, description: record.description, members, pending };
+  return {
+    ...meeting,
+    description: record.description,
+    frequency: parseFrequency(record.frequency),
+    members,
+    pending,
+  };
 }
 
 function pendingRequests(value: unknown): DgroupPendingRequest[] | null {

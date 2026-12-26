@@ -59,6 +59,7 @@ import type { ChurchBranch } from "../lib/church-branches";
 import { memberAvatarTone, memberInitials } from "../lib/member-avatar";
 import { branchLabel, memberName } from "../lib/member-display";
 import type { Member } from "../lib/members";
+import { reportLinkMessage } from "../lib/report-link-message";
 import { useListSearchQuery } from "../lib/use-list-search-query";
 import { Separator } from "@repo/ui/components/separator";
 
@@ -478,6 +479,9 @@ function MemberActions({
     null,
   );
   const copyUrl = generatedUrl ?? reportUrl;
+  const copyMessage = copyUrl
+    ? reportLinkMessage(member.firstName, copyUrl)
+    : null;
   const name = memberName(member);
   const canAssignDgroup =
     canWrite && !member.isDgroupLeader && !member.dgroupMeeting;
@@ -552,14 +556,14 @@ function MemberActions({
   }
 
   async function copyReportLink() {
-    if (!copyUrl) {
+    if (!copyMessage) {
       return;
     }
     try {
-      await navigator.clipboard.writeText(copyUrl);
-      toast.success("Link copied.");
+      await navigator.clipboard.writeText(copyMessage);
+      toast.success("Message copied.");
     } catch {
-      toast.error("Could not copy the link.");
+      toast.error("Could not copy the message.");
     }
   }
 
@@ -615,16 +619,16 @@ function MemberActions({
         onOpenChange={setLinkOpen}
         icon={<LinkIcon />}
         title="Report link"
-        description="Copy this link now. It is shown once."
+        description="Copy this message now. The link is shown once."
         cancelLabel="Close"
         confirmLabel="Copy"
         confirmVariant="default"
-        confirmDisabled={!copyUrl}
+        confirmDisabled={!copyMessage}
         onConfirm={() => void copyReportLink()}
       >
-        {copyUrl ? (
-          <p className="break-all rounded-md border bg-muted/40 px-3 py-2 text-sm text-foreground">
-            {copyUrl}
+        {copyMessage ? (
+          <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm wrap-anywhere whitespace-pre-line text-foreground">
+            {copyMessage}
           </p>
         ) : null}
       </Modal>
@@ -692,7 +696,7 @@ function MemberActions({
                     {reportLinkActive ? "Generate new link" : "Generate link"}
                   </DropdownMenuItem>
                 ) : null}
-                {copyUrl ? (
+                {copyMessage ? (
                   <DropdownMenuItem onClick={() => void copyReportLink()}>
                     Copy link
                   </DropdownMenuItem>

@@ -29,11 +29,16 @@ import {
   TabsTrigger,
 } from "@repo/ui/components/tabs";
 import { Textarea } from "@repo/ui/components/textarea";
+import { ChoiceGroup } from "@repo/ui/choice-group";
 import { Modal } from "@repo/ui/modal";
 import { cn } from "@repo/ui/lib/utils";
 import {
+  checkGroups,
+  columnLabel,
+  DGROUP_FREQUENCIES,
   defaultYear,
-  monthsForYear,
+  frequencyLabel,
+  monthsForFrequency,
   type DgroupMonth,
   type DgroupWeek,
 } from "@/lib/dgroup-weeks";
@@ -162,7 +167,7 @@ function MeetingReport({
 }) {
   const router = useRouter();
   const year = defaultYear(currentYear);
-  const months = monthsForYear(year);
+  const months = monthsForFrequency(year, meeting.frequency);
   const columns = weekColumns(months);
   const people = [
     { ...meeting.leader, leader: true },
@@ -288,34 +293,32 @@ function MeetingReport({
                   groups={
                     person.leader
                       ? undefined
-                      : [
-                          {
-                            id: "weeks",
-                            checks: columns.map((column) => {
-                              const key = `${person.id}:${column.week.id}`;
-                              const monthName =
-                                months[column.monthIndex]?.name ?? "month";
-                              return {
-                                id: column.week.id,
-                                label: `Week ${column.week.number}`,
-                                detail: `${column.week.startDay}–${column.week.endDay}`,
-                                checked: isChecked(
-                                  person,
+                      : checkGroups(
+                          columns.map((column) => {
+                            const key = `${person.id}:${column.week.id}`;
+                            const monthName =
+                              months[column.monthIndex]?.name ?? "month";
+                            return {
+                              id: column.week.id,
+                              ...columnLabel(column.week, meeting.frequency),
+                              checked: isChecked(
+                                person,
+                                column.week,
+                                overrides,
+                              ),
+                              disabled: savingKey === key,
+                              ariaLabel: `${memberName(person)}, ${monthName} ${columnLabel(column.week, meeting.frequency).label.toLowerCase()}`,
+                              onCheckedChange: (attended) =>
+                                void setAttended(
+                                  person.id,
                                   column.week,
-                                  overrides,
+                                  attended,
                                 ),
-                                disabled: savingKey === key,
-                                ariaLabel: `${memberName(person)}, ${monthName} week ${column.week.number}`,
-                                onCheckedChange: (attended) =>
-                                  void setAttended(
-                                    person.id,
-                                    column.week,
-                                    attended,
-                                  ),
-                              };
-                            }),
-                          },
-                        ]
+                            };
+                          }),
+                          months,
+                          meeting.frequency,
+                        )
                   }
                 />
               );
@@ -388,21 +391,24 @@ function MeetingReport({
               >
                 Progress
               </TableHead>
-              {columns.map((column) => (
-                <TableHead
-                  key={column.week.id}
-                  className={cn(
-                    "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
-                    monthTone(column.monthIndex),
-                    column.lastInMonth && "border-r",
-                  )}
-                >
-                  Week {column.week.number}
-                  <span className="block">
-                    {column.week.startDay}–{column.week.endDay}
-                  </span>
-                </TableHead>
-              ))}
+              {columns.map((column) => {
+                const heading = columnLabel(column.week, meeting.frequency);
+                return (
+                  <TableHead
+                    key={column.week.id}
+                    className={cn(
+                      "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                      monthTone(column.monthIndex),
+                      column.lastInMonth && "border-r",
+                    )}
+                  >
+                    {heading.label}
+                    {heading.detail ? (
+                      <span className="block">{heading.detail}</span>
+                    ) : null}
+                  </TableHead>
+                );
+              })}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -500,7 +506,7 @@ function MeetingReport({
                                 overrides,
                               )}
                               disabled={savingKey === key}
-                              aria-label={`${memberName(person)}, ${monthName} week ${column.week.number}`}
+                              aria-label={`${memberName(person)}, ${monthName} ${columnLabel(column.week, meeting.frequency).label.toLowerCase()}`}
                               onCheckedChange={(value) =>
                                 void setAttended(
                                   person.id,
@@ -864,6 +870,7 @@ function EditMeetingDialog({
   const [description, setDescription] = React.useState(meeting.description);
   const [days, setDays] = React.useState(meeting.days);
   const [time, setTime] = React.useState(meeting.time);
+  const [frequency, setFrequency] = React.useState(meeting.frequency);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -873,6 +880,7 @@ function EditMeetingDialog({
       setDescription(meeting.description);
       setDays(meeting.days);
       setTime(meeting.time);
+      setFrequency(meeting.frequency);
       setError(null);
     }
   }, [open, meeting]);
@@ -893,6 +901,7 @@ function EditMeetingDialog({
           description,
           days,
           time: time.slice(0, 5),
+          frequency,
         }),
       });
       if (!response.ok) {
@@ -917,7 +926,7 @@ function EditMeetingDialog({
       onOpenChange={onOpenChange}
       icon={<PencilIcon />}
       title="Edit dgroup meeting"
-      description="Update the name, days, time, and description for this meeting."
+      description="Update the name, schedule, and description for this meeting."
       confirmLabel={saving ? "Saving..." : "Save changes"}
       confirmVariant="default"
       pending={saving}
@@ -930,6 +939,16 @@ function EditMeetingDialog({
             id={`meeting-name-${meeting.id}`}
             value={name}
             onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label>How often do you meet?</Label>
+          <ChoiceGroup
+            id={`meeting-frequency-${meeting.id}`}
+            label="How often do you meet?"
+            value={frequency}
+            options={DGROUP_FREQUENCIES}
+            onChange={setFrequency}
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -1452,6 +1471,7 @@ function formatTime(value: string): string {
 
 function meetingHeaderMeta(meeting: ReportMeeting, year: number): string {
   return [
+    frequencyLabel(meeting.frequency),
     meeting.days.map(labelize).join(", "),
     formatTime(meeting.time),
     String(year),

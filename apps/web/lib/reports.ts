@@ -1,3 +1,5 @@
+import { parseFrequency, type DgroupFrequency } from "./dgroup-weeks";
+
 export function apiBaseUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 }
@@ -25,6 +27,7 @@ export type ReportMeeting = {
   description: string;
   days: string[];
   time: string;
+  frequency: DgroupFrequency;
   leader: ReportAttendancePerson;
   members: ReportAttendancePerson[];
   pendingRequests: ReportPendingRequest[];
@@ -164,6 +167,7 @@ function parseMeeting(value: unknown): ReportMeeting | null {
     description: record.description,
     days: record.days,
     time: record.time,
+    frequency: parseFrequency(record.frequency),
     leader,
     members,
     pendingRequests,

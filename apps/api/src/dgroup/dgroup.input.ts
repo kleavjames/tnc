@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { DGROUP_FREQUENCIES, type DgroupFrequency } from './dgroup-frequency.js';
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -82,6 +83,8 @@ export type MeetingDetails = {
   description: string;
   days: Weekday[];
   time: string;
+  /** Left out by callers that do not ask. Create then uses weekly. */
+  frequency?: DgroupFrequency;
 };
 
 export type MeetingCreate = MeetingDetails & {
@@ -137,5 +140,16 @@ function parseMeetingDetails(record: Record<string, unknown>): MeetingDetails {
       typeof record.description === 'string' ? record.description.trim() : '',
     days: WEEKDAYS.filter((day) => days.includes(day)),
     time,
+    ...(record.frequency === undefined
+      ? {}
+      : { frequency: parseFrequency(record.frequency) }),
   };
+}
+
+function parseFrequency(value: unknown): DgroupFrequency {
+  const frequency = DGROUP_FREQUENCIES.find((item) => item === value);
+  if (!frequency) {
+    throw new BadRequestException('frequency is invalid');
+  }
+  return frequency;
 }

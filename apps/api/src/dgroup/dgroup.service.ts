@@ -7,6 +7,12 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  displayedDates,
+  meetingsPerMonth,
+  weekIndex,
+  type DgroupFrequency,
+} from './dgroup-frequency.js';
+import {
   parseAttendance,
   parseLeaderId,
   parseMeetingCreate,
@@ -24,6 +30,7 @@ const meetingWriteSelect = {
   description: true,
   days: true,
   time: true,
+  frequency: true,
 } as const;
 
 const leaderMeetingSelect = {
@@ -135,6 +142,7 @@ export class DgroupService {
           description: data.description,
           days: data.days,
           time: data.time,
+          frequency: data.frequency ?? 'weekly',
           leaderId: leader.id,
         },
         select: meetingWriteSelect,
@@ -156,6 +164,7 @@ export class DgroupService {
         description: data.description,
         days: data.days,
         time: data.time,
+        frequency: data.frequency,
       },
       select: meetingWriteSelect,
     });
@@ -170,6 +179,7 @@ export class DgroupService {
         name: true,
         days: true,
         time: true,
+        frequency: true,
         leader: { select: rosterLeaderSelect },
         members: {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
@@ -189,10 +199,12 @@ export class DgroupService {
         list.push(formatDate(row.date));
         dates.set(row.memberId, list);
       }
-      for (const list of dates.values()) list.sort();
       const withDates = <T extends { id: string }>(person: T) => ({
         ...person,
-        attendedDates: dates.get(person.id) ?? [],
+        attendedDates: displayedDates(
+          dates.get(person.id) ?? [],
+          meeting.frequency,
+        ),
       });
       const { branch, ...leader } = meeting.leader;
       return {
@@ -200,6 +212,7 @@ export class DgroupService {
         name: meeting.name,
         days: meeting.days,
         time: meeting.time,
+        frequency: meeting.frequency,
         branch,
         leader: withDates(leader),
         members: meeting.members.map(withDates),
@@ -216,7 +229,7 @@ export class DgroupService {
     const { start, end } = weekRange(date);
     const meeting = await this.prisma.dgroupMeeting.findUnique({
       where: { id: meetingId },
-      select: { id: true, leaderId: true },
+      select: { id: true, leaderId: true, frequency: true },
     });
     if (!meeting || !(await this.inScope(meeting.leaderId, scope))) {
       throw new NotFoundException('Meeting not found');
@@ -229,6 +242,15 @@ export class DgroupService {
       if (!member) {
         throw new NotFoundException('Member not found');
       }
+    }
+    const perMonth = meetingsPerMonth(meeting.frequency);
+    if (perMonth !== null) {
+      if (weekIndex(start.getUTCDate()) >= perMonth) {
+        throw new BadRequestException(
+          'This dgroup changed how often it meets. Refresh the page and try again.',
+        );
+      }
+      await this.settleMonth(meeting.id, memberId, start, meeting.frequency);
     }
     if (attended) {
       await this.prisma.dgroupAttendance.upsert({
@@ -254,6 +276,52 @@ export class DgroupService {
     return { attended };
   }
 
+  /**
+   * Rewrites one person's month to the boxes on screen, so the next change
+   * touches only its own box. Does nothing unless a later week is stored.
+   */
+  private async settleMonth(
+    meetingId: string,
+    memberId: string,
+    date: Date,
+    frequency: DgroupFrequency,
+  ) {
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth();
+    const inMonth = {
+      meetingId,
+      memberId,
+      date: {
+        gte: new Date(Date.UTC(year, month, 1)),
+        lt: new Date(Date.UTC(year, month + 1, 1)),
+      },
+    };
+    const perMonth = meetingsPerMonth(frequency);
+    const rows = await this.prisma.dgroupAttendance.findMany({
+      where: inMonth,
+      select: { date: true },
+    });
+    if (
+      perMonth === null ||
+      rows.every((row) => weekIndex(row.date.getUTCDate()) < perMonth)
+    ) {
+      return;
+    }
+    const boxes = displayedDates(
+      rows.map((row) => formatDate(row.date)),
+      frequency,
+    ).map((day) => new Date(`${day}T00:00:00.000Z`));
+    await this.prisma.$transaction([
+      this.prisma.dgroupAttendance.createMany({
+        data: boxes.map((day) => ({ meetingId, memberId, date: day })),
+        skipDuplicates: true,
+      }),
+      this.prisma.dgroupAttendance.deleteMany({
+        where: { ...inMonth, date: { ...inMonth.date, notIn: boxes } },
+      }),
+    ]);
+  }
+
   /** The one meeting this person attends, with its leader and members. */
   async attendedMeeting(scope: string | undefined, memberId: unknown) {
     const id = parseLeaderId(memberId);
@@ -273,6 +341,7 @@ export class DgroupService {
             description: true,
             days: true,
             time: true,
+            frequency: true,
             leader: { select: attendeeSelect },
             members: {
               orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
@@ -308,6 +377,7 @@ export class DgroupService {
         description: true,
         days: true,
         time: true,
+        frequency: true,
         members: {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
           select: { ...attendeeSelect, isDgroupLeader: true },
@@ -324,14 +394,17 @@ export class DgroupService {
     });
   }
 
-  /** Every meeting led by an approved dgroup leader. Admin directory. */
-  listLeaderMeetings(scope?: string) {
+  /**
+   * Every meeting led by an approved dgroup leader. Admin directory.
+   * `branchId` only applies to viewers who are not limited to a branch.
+   */
+  listLeaderMeetings(scope?: string, branchId?: unknown) {
     return this.prisma.dgroupMeeting.findMany({
       where: {
         leader: {
           isDgroupLeader: true,
           status: 'approved',
-          ...inBranch(scope),
+          ...inBranch(scope ?? parseSearch(branchId)),
         },
       },
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
@@ -340,7 +413,7 @@ export class DgroupService {
   }
 
   /** Meetings whose leader is an approved dgroup leader. Public registration search. */
-  async searchLeaderMeetings(search?: unknown) {
+  async searchLeaderMeetings(search?: unknown, branchId?: unknown) {
     const text = parseSearch(search);
     if (!text) {
       return [];
@@ -352,10 +425,22 @@ export class DgroupService {
           isDgroupLeader: true,
           status: 'approved',
           OR: [{ firstName: match }, { lastName: match }],
+          ...inBranch(parseSearch(branchId)),
         },
       },
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
       take: RESULT_LIMIT,
+      select: leaderMeetingSelect,
+    });
+  }
+
+  /** One approved leader's meetings. Public, so an unknown leader is just empty. */
+  meetingsOfLeader(leaderId: string) {
+    return this.prisma.dgroupMeeting.findMany({
+      where: {
+        leader: { id: leaderId, isDgroupLeader: true, status: 'approved' },
+      },
+      orderBy: { name: 'asc' },
       select: leaderMeetingSelect,
     });
   }

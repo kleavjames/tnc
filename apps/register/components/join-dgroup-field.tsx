@@ -14,6 +14,7 @@ import {
   type DropdownIndicatorProps,
   type StylesConfig,
 } from "@repo/ui/components/react-select";
+import { ChoiceGroup } from "@repo/ui/choice-group";
 import {
   searchLeaderMeetings,
   type LeaderMeeting,
@@ -150,6 +151,54 @@ export function JoinDgroupField({
       )}
       <FieldDescription>Optional</FieldDescription>
       {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
+  );
+}
+
+/** Replaces the search when the form was opened from a leader's own link. */
+export function InvitedDgroupField({
+  id,
+  meetings,
+  meetingId,
+  error,
+  onChange,
+}: {
+  id: string;
+  meetings: LeaderMeeting[];
+  meetingId: string | null;
+  error?: string;
+  onChange: (meetingId: string) => void;
+}) {
+  const [first] = meetings;
+  if (!first) return null;
+
+  return (
+    <Field>
+      <FieldLabel>Join a Dgroup</FieldLabel>
+      <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm">
+        <p className="font-medium">{leaderName(first)}</p>
+        {meetings.length === 1 ? (
+          <p className="text-muted-foreground">{scheduleLabel(first)}</p>
+        ) : null}
+      </div>
+      {meetings.length > 1 ? (
+        <>
+          <FieldDescription>Choose the meeting you will join.</FieldDescription>
+          <ChoiceGroup
+            id={id}
+            label="Dgroup meeting"
+            value={meetingId}
+            options={meetings.map((meeting) => ({
+              value: meeting.id,
+              label: scheduleLabel(meeting),
+            }))}
+            invalid={Boolean(error)}
+            className="[&>button]:h-auto [&>button]:min-h-8 [&>button]:py-1.5 [&>button]:text-left [&>button]:whitespace-normal"
+            onChange={onChange}
+          />
+        </>
+      ) : null}
+      <FieldError>{error}</FieldError>
     </Field>
   );
 }
@@ -295,12 +344,21 @@ function SearchIndicator(props: DropdownIndicatorProps<MeetingOption, false>) {
 }
 
 function meetingLabel(meeting: LeaderMeeting): string {
-  const leader = `${meeting.leaderFirstName} ${meeting.leaderLastName}`.trim();
+  return [leaderName(meeting), scheduleLabel(meeting)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function leaderName(meeting: LeaderMeeting): string {
+  return `${meeting.leaderFirstName} ${meeting.leaderLastName}`.trim();
+}
+
+function scheduleLabel(meeting: LeaderMeeting): string {
   const days = meeting.days
     .map((day) => DAY_LABELS[day] ?? day)
     .filter(Boolean)
     .join(", ");
-  return [leader, meeting.name, days, formatTime(meeting.time)]
+  return [meeting.name, days, formatTime(meeting.time)]
     .filter(Boolean)
     .join(" · ");
 }

@@ -39,6 +39,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@repo/ui/components/tooltip";
+import { ChoiceGroup } from "@repo/ui/choice-group";
 import { Modal } from "@repo/ui/modal";
 import {
   AssignDgroupDialog,
@@ -50,6 +51,11 @@ import type {
   DgroupPendingRequest,
   LeaderDgroupMeeting,
 } from "@/lib/dgroup-types";
+import {
+  DGROUP_FREQUENCIES,
+  frequencyLabel,
+  type DgroupFrequency,
+} from "@/lib/dgroup-weeks";
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
 import { useCanWrite } from "./write-access";
@@ -302,6 +308,7 @@ function AttendedMeetingTable({
   const [pendingLeave, setPendingLeave] = React.useState(false);
   const [leaveError, setLeaveError] = React.useState<string | null>(null);
   const schedule = [
+    frequencyLabel(meeting.frequency),
     meeting.days.map(labelize).join(", "),
     formatTime(meeting.time),
   ]
@@ -502,6 +509,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
   const hasMembers = meeting.members.length > 0;
 
   const schedule = [
+    frequencyLabel(meeting.frequency),
     meeting.days.map(labelize).join(", "),
     formatTime(meeting.time),
   ]
@@ -1051,6 +1059,7 @@ function DgroupMeetingTable({ meeting }: { meeting: LeaderDgroupMeeting }) {
           <li>
             Name: {promoting ? memberName(promoting) : "This member"} Meeting
           </li>
+          <li>Frequency: Every week</li>
           <li>Time: 6:00 PM</li>
           <li>Day: Saturday</li>
         </ul>
@@ -1271,10 +1280,17 @@ type MeetingDraft = {
   description: string;
   days: string[];
   time: string;
+  frequency: DgroupFrequency;
 };
 
 function blankMeetingDraft(): MeetingDraft {
-  return { name: "", description: "", days: [], time: "" };
+  return {
+    name: "",
+    description: "",
+    days: [],
+    time: "",
+    frequency: "weekly",
+  };
 }
 
 function draftFromMeeting(meeting: LeaderDgroupMeeting): MeetingDraft {
@@ -1283,6 +1299,7 @@ function draftFromMeeting(meeting: LeaderDgroupMeeting): MeetingDraft {
     description: meeting.description,
     days: meeting.days,
     time: meeting.time,
+    frequency: meeting.frequency,
   };
 }
 
@@ -1335,6 +1352,20 @@ function MeetingFields({
           onChange={(event) =>
             onChange({ ...values, description: event.target.value })
           }
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label>How often do you meet?</Label>
+        <ChoiceGroup
+          id={`${idPrefix}-frequency`}
+          label="How often do you meet?"
+          value={values.frequency}
+          options={DGROUP_FREQUENCIES.map((option) => ({
+            ...option,
+            disabled,
+          }))}
+          onChange={(frequency) => onChange({ ...values, frequency })}
         />
       </div>
 
@@ -1442,6 +1473,7 @@ function CreateMeetingDialog({
           description: values.description,
           days: values.days,
           time: values.time.slice(0, 5),
+          frequency: values.frequency,
         }),
       });
       if (!response.ok) {
@@ -1537,6 +1569,7 @@ function EditMeetingDialog({
             description: values.description,
             days: values.days,
             time: values.time.slice(0, 5),
+            frequency: values.frequency,
           }),
         },
       );
@@ -1563,7 +1596,7 @@ function EditMeetingDialog({
       onOpenChange={handleOpenChange}
       icon={<PencilIcon />}
       title="Edit dgroup meeting"
-      description="Update the name, days, time, and description for this meeting."
+      description="Update the name, schedule, and description for this meeting."
       confirmLabel={saving ? "Saving..." : "Save changes"}
       confirmVariant="default"
       pending={saving}
