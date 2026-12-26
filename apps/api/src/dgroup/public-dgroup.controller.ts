@@ -7,8 +7,11 @@ export class PublicDgroupController {
   constructor(private readonly dgroup: DgroupService) {}
 
   @Get('leader-meetings')
-  search(@Query('search') search?: string) {
-    return this.dgroup.searchLeaderMeetings(search);
+  search(
+    @Query('search') search?: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.dgroup.searchLeaderMeetings(search, branchId);
   }
 
   /** Meetings offered by a leader's "Join my dgroup" link. */

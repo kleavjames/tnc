@@ -324,14 +324,17 @@ export class DgroupService {
     });
   }
 
-  /** Every meeting led by an approved dgroup leader. Admin directory. */
-  listLeaderMeetings(scope?: string) {
+  /**
+   * Every meeting led by an approved dgroup leader. Admin directory.
+   * `branchId` only applies to viewers who are not limited to a branch.
+   */
+  listLeaderMeetings(scope?: string, branchId?: unknown) {
     return this.prisma.dgroupMeeting.findMany({
       where: {
         leader: {
           isDgroupLeader: true,
           status: 'approved',
-          ...inBranch(scope),
+          ...inBranch(scope ?? parseSearch(branchId)),
         },
       },
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],
@@ -340,7 +343,7 @@ export class DgroupService {
   }
 
   /** Meetings whose leader is an approved dgroup leader. Public registration search. */
-  async searchLeaderMeetings(search?: unknown) {
+  async searchLeaderMeetings(search?: unknown, branchId?: unknown) {
     const text = parseSearch(search);
     if (!text) {
       return [];
@@ -352,6 +355,7 @@ export class DgroupService {
           isDgroupLeader: true,
           status: 'approved',
           OR: [{ firstName: match }, { lastName: match }],
+          ...inBranch(parseSearch(branchId)),
         },
       },
       orderBy: [{ leader: { lastName: 'asc' } }, { name: 'asc' }],

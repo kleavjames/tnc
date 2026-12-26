@@ -587,6 +587,24 @@ describe('DgroupService', () => {
     });
   });
 
+  it('filters leader meetings by branch without widening the scope', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const dgroup = service({ dgroupMeeting: { findMany } });
+    const inBranch = (branchId: string) =>
+      expect.objectContaining({
+        where: { leader: expect.objectContaining({ branchId }) },
+      });
+
+    await dgroup.listLeaderMeetings(undefined, 'b2');
+    expect(findMany).toHaveBeenLastCalledWith(inBranch('b2'));
+
+    await dgroup.listLeaderMeetings('b1', 'b2');
+    expect(findMany).toHaveBeenLastCalledWith(inBranch('b1'));
+
+    await dgroup.searchLeaderMeetings('ana', 'b2');
+    expect(findMany).toHaveBeenLastCalledWith(inBranch('b2'));
+  });
+
   it('lists the meetings of one approved dgroup leader', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     await service({ dgroupMeeting: { findMany } }).meetingsOfLeader('lead1');
