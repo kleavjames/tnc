@@ -1,6 +1,8 @@
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { JoinDgroupLinkCard } from "@/components/join-dgroup-link-card";
 import { LeaderReportView } from "@/components/leader-report-view";
 import { listChurchBranches } from "@/lib/church-branches";
+import { joinDgroupMessage, joinDgroupUrl } from "@/lib/join-dgroup-link";
 import { memberName } from "@/lib/member-display";
 import { getPublicReport } from "@/lib/reports";
 
@@ -47,6 +49,13 @@ export default async function PublicLeaderReportPage({
           </p>
         </div>
       </header>
+      <JoinDgroupLinkCard
+        message={joinDgroupMessage(
+          report.leader.firstName,
+          joinDgroupUrl(report.leader.id),
+        )}
+        hasMeetings={report.meetings.length > 0}
+      />
       <LeaderReportView
         report={report}
         token={token}

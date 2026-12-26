@@ -36,6 +36,21 @@ export async function searchLeaderMeetings(
   }
 }
 
+/** Meetings behind a "Join my dgroup" link. Empty when the link is not usable. */
+export async function getMeetingsOfLeader(
+  leaderId: string,
+): Promise<LeaderMeeting[]> {
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/dgroup/leaders/${encodeURIComponent(leaderId)}/meetings`,
+      { cache: "no-store" },
+    );
+    return response.ok ? parseMeetings(await response.json()) : [];
+  } catch {
+    return [];
+  }
+}
+
 function parseMeetings(value: unknown): LeaderMeeting[] {
   if (!Array.isArray(value)) {
     return [];

@@ -37,8 +37,11 @@ export class DgroupController {
   }
 
   @Get('leader-directory')
-  listLeaderMeetings(@BranchScope() scope: string | undefined) {
-    return this.dgroup.listLeaderMeetings(scope);
+  listLeaderMeetings(
+    @BranchScope() scope: string | undefined,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.dgroup.listLeaderMeetings(scope, branchId);
   }
 
   @Get('attended-meeting')

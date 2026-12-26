@@ -13,9 +13,21 @@ import {
 } from "@repo/ui/components/react-select";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/components/select";
 import { cn } from "@repo/ui/lib/utils";
+import type { ChurchBranch } from "../lib/church-branches";
 import { labelize, memberName } from "../lib/member-display";
+import { useIsSuperadmin } from "./viewer-role";
 import { useCanWrite } from "./write-access";
+
+const ALL_BRANCHES = "all";
 
 export type LeaderMeetingHit = {
   id: string;
@@ -59,6 +71,9 @@ export function AssignDgroupDialog({
 }) {
   const router = useRouter();
   const canWrite = useCanWrite();
+  const canFilterBranch = useIsSuperadmin();
+  const [branches, setBranches] = React.useState<ChurchBranch[]>([]);
+  const [branchId, setBranchId] = React.useState(ALL_BRANCHES);
   const [joiningId, setJoiningId] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<LeaderOption | null>(null);
   const [browseOpen, setBrowseOpen] = React.useState(false);
@@ -90,7 +105,7 @@ export function AssignDgroupDialog({
         pendingResolve.current = resolve;
         searchTimer.current = window.setTimeout(() => {
           searchTimer.current = null;
-          void fetchLeaderOptions(text)
+          void fetchLeaderOptions(text, branchId)
             .then((options) => {
               if (requestSeq.current !== seq) {
                 resolve([]);
@@ -125,7 +140,7 @@ export function AssignDgroupDialog({
         }, 300);
       });
     },
-    [excludeMeetingId],
+    [branchId, excludeMeetingId],
   );
 
   React.useEffect(() => {
@@ -136,6 +151,37 @@ export function AssignDgroupDialog({
       pendingResolve.current?.([]);
     };
   }, []);
+
+  React.useEffect(() => {
+    if (!open || !canWrite || !canFilterBranch) {
+      return;
+    }
+    const controller = new AbortController();
+    void fetchBranches(controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) {
+          setBranches(rows);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load church branches.",
+          );
+        }
+      });
+    return () => controller.abort();
+  }, [open, canWrite, canFilterBranch]);
+
+  function changeBranch(next: string) {
+    // Drop any search still running for the previous branch.
+    requestSeq.current += 1;
+    setBranchId(next);
+    setSelected(null);
+    setError(null);
+  }
 
   function handleOpenChange(next: boolean) {
     if (joiningId) {
@@ -148,6 +194,7 @@ export function AssignDgroupDialog({
     onOpenChange(next);
     if (!next) {
       setBrowseOpen(false);
+      setBranchId(ALL_BRANCHES);
       setSelected(null);
       setError(null);
     }
@@ -162,6 +209,7 @@ export function AssignDgroupDialog({
         successMessage?.(meeting) ??
           `${memberName(member)} assigned to ${meeting.name}.`,
       );
+      setBranchId(ALL_BRANCHES);
       setSelected(null);
       onOpenChange(false);
       router.refresh();
@@ -177,6 +225,15 @@ export function AssignDgroupDialog({
   if (!canWrite) {
     return null;
   }
+
+  const branchFilter = canFilterBranch ? (
+    <BranchFilter
+      branches={branches}
+      value={branchId}
+      disabled={joiningId !== null}
+      onChange={changeBranch}
+    />
+  ) : null;
 
   return (
     <Modal
@@ -200,9 +257,11 @@ export function AssignDgroupDialog({
       }}
     >
       <div className="flex flex-col gap-3 text-foreground">
+        {branchFilter}
         <div className="flex items-center gap-2">
           <div className="flex-1">
             <AsyncSelect
+              key={branchId}
               inputId={`assign-dgroup-${member.id}`}
               instanceId={`assign-dgroup-${member.id}`}
               aria-label="Search dgroup leaders"
@@ -247,6 +306,8 @@ export function AssignDgroupDialog({
         <LeaderDirectoryDialog
           open={browseOpen}
           initialId={selected?.value ?? null}
+          branchId={branchId}
+          branchFilter={branchFilter}
           excludeMeetingId={excludeMeetingId}
           onOpenChange={setBrowseOpen}
           onSelect={(meeting) => {
@@ -259,15 +320,61 @@ export function AssignDgroupDialog({
   );
 }
 
+function BranchFilter({
+  branches,
+  value,
+  disabled,
+  onChange,
+}: {
+  branches: ChurchBranch[];
+  value: string;
+  disabled: boolean;
+  onChange: (branchId: string) => void;
+}) {
+  const items = [
+    { value: ALL_BRANCHES, label: "All branches" },
+    ...branches.map((item) => ({ value: item.id, label: item.branch })),
+  ];
+  return (
+    <Select
+      items={items}
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next && next !== value) {
+          onChange(next);
+        }
+      }}
+    >
+      <SelectTrigger className="w-full" aria-label="Filter by church branch">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}
+
 function LeaderDirectoryDialog({
   open,
   initialId,
+  branchId,
+  branchFilter,
   excludeMeetingId,
   onOpenChange,
   onSelect,
 }: {
   open: boolean;
   initialId: string | null;
+  branchId: string;
+  branchFilter: React.ReactNode;
   excludeMeetingId?: string;
   onOpenChange: (open: boolean) => void;
   onSelect: (meeting: LeaderMeetingHit) => void;
@@ -279,15 +386,25 @@ function LeaderDirectoryDialog({
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
+    if (open) {
+      setQuery("");
+    }
+  }, [open]);
+
+  React.useEffect(() => {
+    if (open) {
+      setPickedId(initialId);
+    }
+  }, [open, initialId]);
+
+  React.useEffect(() => {
     if (!open) {
       return;
     }
     const controller = new AbortController();
-    setQuery("");
-    setPickedId(initialId);
     setError(null);
     setLoading(true);
-    void fetchAllLeaderMeetings(controller.signal)
+    void fetchAllLeaderMeetings(branchId, controller.signal)
       .then((rows) => {
         if (controller.signal.aborted) {
           return;
@@ -306,7 +423,7 @@ function LeaderDirectoryDialog({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [open, initialId]);
+  }, [open, branchId]);
 
   const listed = React.useMemo(
     () =>
@@ -352,6 +469,7 @@ function LeaderDirectoryDialog({
       }}
     >
       <div className="flex flex-col gap-3 text-foreground">
+        {branchFilter}
         <Input
           value={query}
           placeholder="Search dgroup leaders"
@@ -371,7 +489,9 @@ function LeaderDirectoryDialog({
           ) : error && listed.length === 0 ? null : visible.length === 0 ? (
             <p className="px-2 py-3 text-sm text-muted-foreground">
               {listed.length === 0
-                ? "No dgroup leaders yet."
+                ? branchId === ALL_BRANCHES
+                  ? "No dgroup leaders yet."
+                  : "No dgroup leaders in this branch."
                 : "No dgroup leaders match this search."}
             </p>
           ) : (
@@ -575,10 +695,25 @@ function toLeaderOption(meeting: LeaderMeetingHit): LeaderOption {
   };
 }
 
+async function fetchBranches(signal: AbortSignal): Promise<ChurchBranch[]> {
+  const response = await fetch("/api/church-branches", { signal });
+  if (!response.ok) {
+    throw new Error(
+      await readError(response, "Could not load church branches."),
+    );
+  }
+  return (await response.json()) as ChurchBranch[];
+}
+
 async function fetchAllLeaderMeetings(
+  branchId: string,
   signal: AbortSignal,
 ): Promise<LeaderMeetingHit[]> {
-  const response = await fetch("/api/dgroup/leader-directory", { signal });
+  const query =
+    branchId === ALL_BRANCHES ? "" : `?${new URLSearchParams({ branchId })}`;
+  const response = await fetch(`/api/dgroup/leader-directory${query}`, {
+    signal,
+  });
   if (!response.ok) {
     throw new Error(
       await readError(response, "Could not load dgroup leaders."),
@@ -587,10 +722,15 @@ async function fetchAllLeaderMeetings(
   return parseLeaderMeetings(await response.json());
 }
 
-async function fetchLeaderOptions(text: string): Promise<LeaderOption[]> {
-  const response = await fetch(
-    `/api/dgroup/leader-meetings?search=${encodeURIComponent(text)}`,
-  );
+async function fetchLeaderOptions(
+  text: string,
+  branchId: string,
+): Promise<LeaderOption[]> {
+  const query = new URLSearchParams({ search: text });
+  if (branchId !== ALL_BRANCHES) {
+    query.set("branchId", branchId);
+  }
+  const response = await fetch(`/api/dgroup/leader-meetings?${query}`);
   if (!response.ok) {
     throw new Error(
       await readError(response, "Could not search dgroup leaders."),

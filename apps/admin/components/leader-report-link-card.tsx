@@ -5,19 +5,23 @@ import { CopyIcon, LinkIcon, UnlinkIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/components/button";
 import { Card, CardContent } from "@repo/ui/components/card";
+import { reportLinkMessage } from "@/lib/report-link-message";
 import type { ReportLinkStatus } from "@/lib/reports";
 import { useCanWrite } from "./write-access";
 
 export function LeaderReportLinkCard({
   leaderId,
+  firstName,
   initial,
 }: {
   leaderId: string;
+  firstName: string;
   initial: ReportLinkStatus;
 }) {
   const canWrite = useCanWrite();
   const [status, setStatus] = React.useState(initial);
   const [url, setUrl] = React.useState<string | null>(null);
+  const message = url ? reportLinkMessage(firstName, url) : null;
   const [busy, setBusy] = React.useState<"generate" | "revoke" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -52,14 +56,14 @@ export function LeaderReportLinkCard({
   }
 
   async function copy() {
-    if (!url) {
+    if (!message) {
       return;
     }
     try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Link copied.");
+      await navigator.clipboard.writeText(message);
+      toast.success("Message copied.");
     } catch {
-      setError("Could not copy the link.");
+      setError("Could not copy the message.");
     }
   }
 
@@ -104,9 +108,9 @@ export function LeaderReportLinkCard({
         ) : (
           <p className="text-sm text-muted-foreground">No active link.</p>
         )}
-        {url ? (
-          <p className="break-all rounded-md border bg-muted/40 px-3 py-2 text-sm">
-            {url}
+        {message ? (
+          <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm wrap-anywhere whitespace-pre-line">
+            {message}
           </p>
         ) : null}
         {error ? (
@@ -127,7 +131,7 @@ export function LeaderReportLinkCard({
             <Button
               type="button"
               variant="outline"
-              disabled={!url || busy !== null}
+              disabled={!message || busy !== null}
               onClick={() => void copy()}
             >
               <CopyIcon />

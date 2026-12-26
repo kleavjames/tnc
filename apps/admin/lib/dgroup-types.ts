@@ -1,3 +1,5 @@
+import type { DgroupFrequency } from "./dgroup-weeks";
+
 export type DgroupMeetingOption = {
   id: string;
   name: string;
@@ -22,6 +24,7 @@ export type DgroupRoster = {
   name: string;
   days: string[];
   time: string;
+  frequency: DgroupFrequency;
   branch: DgroupBranch;
   leader: DgroupPerson;
   members: DgroupPerson[];
@@ -46,6 +49,7 @@ export type LeaderDgroupMeeting = {
   description: string;
   days: string[];
   time: string;
+  frequency: DgroupFrequency;
   members: DgroupAttendee[];
   pending: DgroupPendingRequest[];
 };

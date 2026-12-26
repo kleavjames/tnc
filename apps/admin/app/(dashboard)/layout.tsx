@@ -12,6 +12,7 @@ import { AppSidebar } from "../../components/app-sidebar";
 import { InstallPrompt } from "../../components/install-prompt";
 import { ServiceWorkerRegistration } from "../../components/service-worker-registration";
 import { SessionWatcher } from "../../components/session-watcher";
+import { ViewerRoleProvider } from "../../components/viewer-role";
 import { readSession } from "../../lib/session";
 
 export default async function DashboardLayout({
@@ -42,7 +43,9 @@ export default async function DashboardLayout({
             <SidebarTrigger className="shrink-0" />
             <AdminBreadcrumbs />
           </header>
-          {children}
+          <ViewerRoleProvider role={result.session.user.role}>
+            {children}
+          </ViewerRoleProvider>
         </AdminBreadcrumbProvider>
       </SidebarInset>
     </SidebarProvider>

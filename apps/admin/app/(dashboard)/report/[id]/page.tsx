@@ -54,6 +54,7 @@ export default async function LeaderReportPage({
         </header>
         <LeaderReportLinkCard
           leaderId={report.leader.id}
+          firstName={report.leader.firstName}
           initial={link ?? { active: false, expiresAt: null }}
         />
         <LeaderReportView

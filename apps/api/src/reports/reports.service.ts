@@ -4,6 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createSessionToken, hashToken } from '../auth/password.js';
+import {
+  displayedDates,
+  type DgroupFrequency,
+} from '../dgroup/dgroup-frequency.js';
 import { DgroupService } from '../dgroup/dgroup.service.js';
 import { parseMeetingUpdate } from '../dgroup/dgroup.input.js';
 import { GlcService } from '../glc/glc.service.js';
@@ -324,6 +328,7 @@ export class ReportsService {
           description: true,
           days: true,
           time: true,
+          frequency: true,
           members: {
             orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
             select: personSelect,
@@ -379,13 +384,17 @@ export class ReportsService {
     return {
       leader,
       meetings: meetings.map((meeting) => {
-        const dates = attendanceDates(meeting.attendances);
+        const dates = attendanceDates(
+          meeting.attendances,
+          meeting.frequency,
+        );
         return {
           id: meeting.id,
           name: meeting.name,
           description: meeting.description,
           days: meeting.days,
           time: meeting.time,
+          frequency: meeting.frequency,
           leader: {
             ...leader,
             attendedDates: dates.get(leader.id) ?? [],
@@ -566,6 +575,7 @@ export class ReportsService {
 
 function attendanceDates(
   rows: { memberId: string; date: Date }[],
+  frequency: DgroupFrequency,
 ): Map<string, string[]> {
   const dates = new Map<string, string[]>();
   for (const row of rows) {
@@ -573,8 +583,8 @@ function attendanceDates(
     list.push(formatDate(row.date));
     dates.set(row.memberId, list);
   }
-  for (const list of dates.values()) {
-    list.sort();
+  for (const [memberId, list] of dates) {
+    dates.set(memberId, displayedDates(list, frequency));
   }
   return dates;
 }

@@ -149,6 +149,38 @@ describe('ReportsService', () => {
     });
   });
 
+  it('reports the meeting frequency with attendance fitted to its boxes', async () => {
+    const person = { id: 'm2', firstName: 'Ana', lastName: 'Cruz' };
+    const report = await service({
+      member: {
+        findUnique: vi.fn().mockResolvedValue(leader),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(leader),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      dgroupMeeting: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'meet1',
+            frequency: 'twice_monthly',
+            members: [person],
+            attendances: [
+              { memberId: 'm2', date: new Date('2026-12-15T00:00:00.000Z') },
+              { memberId: 'm2', date: new Date('2026-12-22T00:00:00.000Z') },
+            ],
+            rosterRequests: [],
+          },
+        ]),
+      },
+      glc: { findMany: vi.fn().mockResolvedValue([]) },
+      glcProgress: { findMany: vi.fn().mockResolvedValue([]) },
+    }).getLeaderReport(undefined, 'leader1');
+
+    expect(report.meetings[0]).toMatchObject({
+      frequency: 'twice_monthly',
+      members: [{ id: 'm2', attendedDates: ['2026-12-01', '2026-12-08'] }],
+    });
+  });
+
   it('starts GLC immediately for a member of the leader', async () => {
     const start = vi.fn().mockResolvedValue({ memberId: 'm2' });
     await expect(

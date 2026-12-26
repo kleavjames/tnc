@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { parseFrequency, type DgroupFrequency } from "./dgroup-weeks";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
 export type ReportPerson = {
@@ -25,6 +26,7 @@ export type ReportMeeting = {
   description: string;
   days: string[];
   time: string;
+  frequency: DgroupFrequency;
   leader: ReportAttendancePerson;
   members: ReportAttendancePerson[];
   pendingRequests: ReportPendingRequest[];
@@ -227,6 +229,7 @@ function parseMeeting(value: unknown): ReportMeeting | null {
     description: record.description,
     days: record.days,
     time: record.time,
+    frequency: parseFrequency(record.frequency),
     leader,
     members,
     pendingRequests,
