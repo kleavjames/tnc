@@ -52,12 +52,20 @@ const aboutItems: NavItem[] = [
   { href: "/about/tnc-communities", label: "TNC Communities" },
 ];
 
+const eventItems: NavItem[] = [
+  { href: "/events/prayer-and-fasting", label: "Prayer & Fasting" },
+];
+
+const menuGroups = [
+  { label: "About", basePath: "/about", items: aboutItems },
+  { label: "Events", basePath: "/events", items: eventItems },
+];
+
 const triggerClass =
   "text-xs font-semibold tracking-[0.18em] text-primary-foreground uppercase hover:bg-primary-foreground/10 focus:bg-primary-foreground/10 data-popup-open:bg-primary-foreground/15 data-popup-open:hover:bg-primary-foreground/15 data-open:bg-primary-foreground/15 data-open:hover:bg-primary-foreground/15 data-open:focus:bg-primary-foreground/15";
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const aboutActive = pathname.startsWith("/about");
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -72,31 +80,34 @@ export function SiteHeader() {
         <div className="hidden items-center gap-4 lg:flex">
           <NavigationMenu aria-label="Primary">
             <NavigationMenuList className="gap-4">
-              <NavigationMenuItem>
-                <NavigationMenuTrigger
-                  className={cn(
-                    triggerClass,
-                    aboutActive && "bg-primary-foreground/15",
-                  )}
-                >
-                  About
-                </NavigationMenuTrigger>
-                <NavigationMenuContent>
-                  <ul className="flex w-56 flex-col gap-1">
-                    {aboutItems.map((item) => (
-                      <li key={item.href}>
-                        <NavigationMenuLink
-                          render={<Link href={item.href} />}
-                          active={pathname === item.href}
-                          closeOnClick
-                        >
-                          {item.label}
-                        </NavigationMenuLink>
-                      </li>
-                    ))}
-                  </ul>
-                </NavigationMenuContent>
-              </NavigationMenuItem>
+              {menuGroups.map((group) => (
+                <NavigationMenuItem key={group.label}>
+                  <NavigationMenuTrigger
+                    className={cn(
+                      triggerClass,
+                      pathname.startsWith(group.basePath) &&
+                        "bg-primary-foreground/15",
+                    )}
+                  >
+                    {group.label}
+                  </NavigationMenuTrigger>
+                  <NavigationMenuContent>
+                    <ul className="flex w-56 flex-col gap-1">
+                      {group.items.map((item) => (
+                        <li key={item.href}>
+                          <NavigationMenuLink
+                            render={<Link href={item.href} />}
+                            active={pathname === item.href}
+                            closeOnClick
+                          >
+                            {item.label}
+                          </NavigationMenuLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </NavigationMenuContent>
+                </NavigationMenuItem>
+              ))}
               {navItems.map((item) => (
                 <NavigationMenuItem key={item.href}>
                   <NavigationMenuLink
@@ -170,32 +181,36 @@ export function SiteHeader() {
                   </Link>
                 );
               })}
-              <div className="flex flex-col gap-3">
-                <span
-                  className={cn(
-                    "text-sm font-semibold tracking-[0.16em] uppercase",
-                    aboutActive ? "text-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  About
-                </span>
-                <div className="flex flex-col gap-3 border-l pl-4">
-                  {aboutItems.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={cn(
-                        "text-sm",
-                        pathname === item.href
-                          ? "font-semibold text-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
+              {menuGroups.map((group) => (
+                <div key={group.label} className="flex flex-col gap-3">
+                  <span
+                    className={cn(
+                      "text-sm font-semibold tracking-[0.16em] uppercase",
+                      pathname.startsWith(group.basePath)
+                        ? "text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {group.label}
+                  </span>
+                  <div className="flex flex-col gap-3 border-l pl-4">
+                    {group.items.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={cn(
+                          "text-sm",
+                          pathname === item.href
+                            ? "font-semibold text-foreground"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ))}
               <PlanVisitButton size="xl">Plan a visit</PlanVisitButton>
             </nav>
           </SheetContent>
