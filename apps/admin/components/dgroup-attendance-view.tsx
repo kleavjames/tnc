@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SearchIcon } from "lucide-react";
+import { LinkIcon, PencilIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { AttendanceMemberCard } from "@repo/ui/components/attendance-member-card";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
 import {
@@ -44,6 +45,9 @@ import {
 import { memberAvatarTone, memberInitials } from "@/lib/member-avatar";
 import { labelize, memberName } from "@/lib/member-display";
 import { useListSearchQuery } from "@/lib/use-list-search-query";
+import { EditMeetingDialog } from "./dgroup-meetings-panel";
+import { LeaderReportLinkDialog } from "./leader-report-link-dialog";
+import { useCanWrite } from "./write-access";
 
 const MEMBER_COLUMN = "14rem";
 const PROGRESS_COLUMN = "8rem";
@@ -307,6 +311,9 @@ function DgroupTable({
   ) => void;
 }) {
   const router = useRouter();
+  const canWrite = useCanWrite();
+  const [editing, setEditing] = React.useState(false);
+  const [linking, setLinking] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<DgroupAttendee[]>([]);
   const [searching, setSearching] = React.useState(false);
@@ -418,15 +425,43 @@ function DgroupTable({
   return (
     <section>
       <div className="overflow-hidden rounded-md border bg-card">
-        <div className="md:hidden">
-          <div className="bg-foreground px-3 py-2 text-background">
-            <p className="truncate text-lg font-semibold tracking-tight">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background">
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-semibold tracking-tight">
               {roster.name}
-            </p>
-            <p className="text-[11px] font-medium text-background/80">
+            </h2>
+            <p className="text-xs font-medium text-background/80">
               {meetingHeaderMeta(roster, year)}
             </p>
           </div>
+          {canWrite ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-foreground"
+                aria-label={`Customize ${roster.name}`}
+                onClick={() => setEditing(true)}
+              >
+                <PencilIcon />
+                Customize
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-foreground"
+                aria-label={`Leader link for ${memberName(roster.leader)}`}
+                onClick={() => setLinking(true)}
+              >
+                <LinkIcon />
+                Leader link
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        <div className="md:hidden">
           <div className="border-b bg-primary/15 p-2">{renderSearch()}</div>
           <div className="flex flex-col gap-3 p-3">
             {people.map((person) => {
@@ -504,211 +539,207 @@ function DgroupTable({
           </div>
         </div>
         <div className="hidden md:block">
-        <Table className="border-separate border-spacing-0">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead
-                colSpan={2}
-                style={lockedColumn(
-                  `calc(${MEMBER_COLUMN} + ${PROGRESS_COLUMN})`,
-                )}
-                className="sticky left-0 z-30 border-r border-b border-foreground bg-foreground text-background"
-              >
-                <div className="flex min-w-0 flex-col gap-0.5 p-2 whitespace-normal">
-                  <span className="truncate text-lg font-semibold tracking-tight">
-                    {roster.name}
-                  </span>
-                  <span className="text-[11px] font-medium tracking-normal text-background/80 normal-case">
-                    {meetingHeaderMeta(roster, year)}
-                  </span>
-                </div>
-              </TableHead>
-              {months.map((month) => (
+          <Table className="border-separate border-spacing-0">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
                 <TableHead
-                  key={month.id}
-                  colSpan={month.weeks.length}
-                  className="border-r border-b border-foreground/80 bg-foreground text-center text-background"
+                  colSpan={2}
+                  style={lockedColumn(nameWidth)}
+                  className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
                 >
-                  <span className="text-xs font-bold tracking-[0.14em] uppercase">
-                    {month.name}
-                  </span>
+                  {renderSearch()}
                 </TableHead>
-              ))}
-            </TableRow>
-            <TableRow className="hover:bg-transparent">
-              <TableHead
-                colSpan={2}
-                style={lockedColumn(nameWidth)}
-                className="sticky left-0 z-30 h-auto border-r border-b bg-primary/15 py-2"
-              >
-                {renderSearch()}
-              </TableHead>
-              {columns.length > 0 ? (
-                <TableHead
-                  colSpan={columns.length}
-                  className="border-b bg-primary/15"
-                />
-              ) : null}
-            </TableRow>
-            <TableRow className="hover:bg-transparent">
-              <TableHead
-                style={lockedColumn(MEMBER_COLUMN)}
-                className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
-              >
-                Member
-              </TableHead>
-              <TableHead
-                style={{
-                  ...lockedColumn(PROGRESS_COLUMN),
-                  left: MEMBER_COLUMN,
-                }}
-                className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
-              >
-                Progress
-              </TableHead>
-              {columns.map((column) => {
-                const heading = columnLabel(column.week, roster.frequency);
-                return (
+                {months.map((month) => (
                   <TableHead
-                    key={column.week.id}
-                    className={cn(
-                      "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
-                      monthTone(column.monthIndex),
-                      column.lastInMonth && "border-r",
-                    )}
+                    key={month.id}
+                    colSpan={month.weeks.length}
+                    className="border-r border-b border-primary/15 bg-primary/15 text-center text-foreground"
                   >
-                    {heading.label}
-                    {heading.detail ? (
-                      <span className="block">{heading.detail}</span>
-                    ) : null}
+                    <span className="text-xs font-bold tracking-[0.14em] uppercase">
+                      {month.name}
+                    </span>
                   </TableHead>
+                ))}
+              </TableRow>
+              <TableRow className="hover:bg-transparent">
+                <TableHead
+                  style={lockedColumn(MEMBER_COLUMN)}
+                  className="sticky left-0 z-20 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase"
+                >
+                  Member
+                </TableHead>
+                <TableHead
+                  style={{
+                    ...lockedColumn(PROGRESS_COLUMN),
+                    left: MEMBER_COLUMN,
+                  }}
+                  className="sticky z-20 border-r border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]"
+                >
+                  Progress
+                </TableHead>
+                {columns.map((column) => {
+                  const heading = columnLabel(column.week, roster.frequency);
+                  return (
+                    <TableHead
+                      key={column.week.id}
+                      className={cn(
+                        "min-w-16 border-b px-1 text-center text-xs font-medium whitespace-normal text-muted-foreground",
+                        monthTone(column.monthIndex),
+                        column.lastInMonth && "border-r",
+                      )}
+                    >
+                      {heading.label}
+                      {heading.detail ? (
+                        <span className="block">{heading.detail}</span>
+                      ) : null}
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {people.map((person) => {
+                const total = columns.length;
+                const checked = countChecked(
+                  roster.id,
+                  person,
+                  columns,
+                  overrides,
+                );
+                const percent =
+                  total === 0 ? 0 : Math.round((checked / total) * 100);
+                return (
+                  <TableRow
+                    key={person.id}
+                    className="group hover:bg-transparent"
+                  >
+                    <TableCell
+                      style={lockedColumn(MEMBER_COLUMN)}
+                      className={cn(
+                        "sticky left-0 z-10 whitespace-normal",
+                        person.leader
+                          ? LEADER_CELL
+                          : "bg-card group-hover:bg-muted/50",
+                      )}
+                    >
+                      <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                        <Avatar>
+                          <AvatarFallback
+                            className={memberAvatarTone(person.id)}
+                          >
+                            {memberInitials(person)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <Link
+                            href={
+                              person.leader
+                                ? `/report/${person.id}`
+                                : `/members/${person.id}`
+                            }
+                            title={memberName(person)}
+                            className="block truncate font-semibold hover:underline"
+                          >
+                            {memberName(person)}
+                          </Link>
+                          {person.leader ? (
+                            <p className="truncate text-xs text-muted-foreground">
+                              Leader
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      style={{
+                        ...lockedColumn(PROGRESS_COLUMN),
+                        left: MEMBER_COLUMN,
+                      }}
+                      className={cn(
+                        "sticky z-10 border-r shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]",
+                        person.leader
+                          ? LEADER_CELL
+                          : "bg-card group-hover:bg-muted/50",
+                      )}
+                    >
+                      {person.leader ? null : (
+                        <div className="flex w-full flex-col gap-1">
+                          <span className="text-sm font-medium">
+                            {checked}/{total}
+                          </span>
+                          <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                            <span
+                              className="block h-full rounded-full bg-primary"
+                              style={{ width: `${percent}%` }}
+                            />
+                          </span>
+                        </div>
+                      )}
+                    </TableCell>
+                    {columns.map((column) => {
+                      const key = checkKey(
+                        roster.id,
+                        person.id,
+                        column.week.id,
+                      );
+                      const monthName =
+                        months[column.monthIndex]?.name ?? "month";
+                      return (
+                        <TableCell
+                          key={column.week.id}
+                          className={cn(
+                            "text-center",
+                            person.leader
+                              ? LEADER_CELL
+                              : monthTone(column.monthIndex),
+                            column.lastInMonth && "border-r",
+                          )}
+                        >
+                          {person.leader ? null : (
+                            <div className="flex justify-center">
+                              <Checkbox
+                                checked={isChecked(
+                                  roster.id,
+                                  person,
+                                  column.week,
+                                  overrides,
+                                )}
+                                disabled={savingKey === key}
+                                aria-label={`${memberName(person)}, ${monthName} ${columnLabel(column.week, roster.frequency).label.toLowerCase()}`}
+                                onCheckedChange={(value) =>
+                                  onCheckedChange(
+                                    person.id,
+                                    column.week,
+                                    value === true,
+                                  )
+                                }
+                              />
+                            </div>
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
                 );
               })}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {people.map((person) => {
-              const total = columns.length;
-              const checked = countChecked(
-                roster.id,
-                person,
-                columns,
-                overrides,
-              );
-              const percent =
-                total === 0 ? 0 : Math.round((checked / total) * 100);
-              return (
-                <TableRow
-                  key={person.id}
-                  className="group hover:bg-transparent"
-                >
-                  <TableCell
-                    style={lockedColumn(MEMBER_COLUMN)}
-                    className={cn(
-                      "sticky left-0 z-10 whitespace-normal",
-                      person.leader
-                        ? LEADER_CELL
-                        : "bg-card group-hover:bg-muted/50",
-                    )}
-                  >
-                    <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-                      <Avatar>
-                        <AvatarFallback className={memberAvatarTone(person.id)}>
-                          {memberInitials(person)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0">
-                        <Link
-                          href={
-                            person.leader
-                              ? `/report/${person.id}`
-                              : `/members/${person.id}`
-                          }
-                          title={memberName(person)}
-                          className="block truncate font-semibold hover:underline"
-                        >
-                          {memberName(person)}
-                        </Link>
-                        {person.leader ? (
-                          <p className="truncate text-xs text-muted-foreground">
-                            Leader
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    style={{
-                      ...lockedColumn(PROGRESS_COLUMN),
-                      left: MEMBER_COLUMN,
-                    }}
-                    className={cn(
-                      "sticky z-10 border-r shadow-[4px_0_8px_-6px_rgba(0,0,0,0.28)]",
-                      person.leader
-                        ? LEADER_CELL
-                        : "bg-card group-hover:bg-muted/50",
-                    )}
-                  >
-                    {person.leader ? null : (
-                      <div className="flex w-full flex-col gap-1">
-                        <span className="text-sm font-medium">
-                          {checked}/{total}
-                        </span>
-                        <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                          <span
-                            className="block h-full rounded-full bg-primary"
-                            style={{ width: `${percent}%` }}
-                          />
-                        </span>
-                      </div>
-                    )}
-                  </TableCell>
-                  {columns.map((column) => {
-                    const key = checkKey(roster.id, person.id, column.week.id);
-                    const monthName =
-                      months[column.monthIndex]?.name ?? "month";
-                    return (
-                      <TableCell
-                        key={column.week.id}
-                        className={cn(
-                          "text-center",
-                          person.leader
-                            ? LEADER_CELL
-                            : monthTone(column.monthIndex),
-                          column.lastInMonth && "border-r",
-                        )}
-                      >
-                        {person.leader ? null : (
-                          <div className="flex justify-center">
-                            <Checkbox
-                              checked={isChecked(
-                                roster.id,
-                                person,
-                                column.week,
-                                overrides,
-                              )}
-                              disabled={savingKey === key}
-                              aria-label={`${memberName(person)}, ${monthName} ${columnLabel(column.week, roster.frequency).label.toLowerCase()}`}
-                              onCheckedChange={(value) =>
-                                onCheckedChange(
-                                  person.id,
-                                  column.week,
-                                  value === true,
-                                )
-                              }
-                            />
-                          </div>
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+            </TableBody>
+          </Table>
         </div>
       </div>
+      {canWrite ? (
+        <>
+          <EditMeetingDialog
+            meeting={roster}
+            open={editing}
+            onOpenChange={setEditing}
+          />
+          <LeaderReportLinkDialog
+            leader={roster.leader}
+            open={linking}
+            onOpenChange={setLinking}
+          />
+        </>
+      ) : null}
     </section>
   );
 }

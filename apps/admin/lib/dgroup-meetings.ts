@@ -135,6 +135,7 @@ function parseRoster(value: unknown): DgroupRoster | null {
   if (
     typeof record.id !== "string" ||
     typeof record.name !== "string" ||
+    typeof record.description !== "string" ||
     typeof record.time !== "string" ||
     !leader ||
     !branch ||
@@ -153,6 +154,7 @@ function parseRoster(value: unknown): DgroupRoster | null {
   return {
     id: record.id,
     name: record.name,
+    description: record.description,
     time: record.time,
     days: stringList(record.days),
     frequency: parseFrequency(record.frequency),

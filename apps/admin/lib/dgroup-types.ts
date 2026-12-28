@@ -22,6 +22,7 @@ export type DgroupBranch = {
 export type DgroupRoster = {
   id: string;
   name: string;
+  description: string;
   days: string[];
   time: string;
   frequency: DgroupFrequency;
