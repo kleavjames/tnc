@@ -9,10 +9,12 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TelnyxService } from '../telnyx/telnyx.service.js';
+import { lifeStageFor } from './life-stage.js';
 import {
   parseMemberCreate,
   parseMemberFilters,
   parseMemberUpdate,
+  type MemberUpdate,
 } from './member.input.js';
 
 const DEFAULT_ROLE = 'Member';
@@ -28,6 +30,7 @@ const memberSelect = {
   birthdate: true,
   gender: true,
   civilStatus: true,
+  lifeStage: true,
   isDgroupLeader: true,
   preTrueLife: true,
   trueLife: true,
@@ -193,6 +196,7 @@ export class MembersService {
       const member = await tx.member.create({
         data: {
           ...profile,
+          lifeStage: lifeStageFor(profile.birthdate, profile.civilStatus),
           status: 'pending',
           roles: role ? { connect: { id: role.id } } : undefined,
           dgroupMeetings:
@@ -235,6 +239,7 @@ export class MembersService {
       return tx.member.create({
         data: {
           ...profile,
+          lifeStage: lifeStageFor(profile.birthdate, profile.civilStatus),
           membershipType: 'dgroup',
           status: 'approved',
           roles: role ? { connect: { id: role.id } } : undefined,
@@ -274,6 +279,7 @@ export class MembersService {
       const member = await tx.member.create({
         data: {
           ...profile,
+          lifeStage: lifeStageFor(profile.birthdate, profile.civilStatus),
           membershipType: 'dgroup',
           status: 'pending',
           roles: role ? { connect: { id: role.id } } : undefined,
@@ -314,6 +320,9 @@ export class MembersService {
     }
     if (baptism !== undefined) {
       update.baptism = baptism;
+    }
+    if (data.birthdate || data.civilStatus) {
+      update.lifeStage = await this.updatedLifeStage(id, data);
     }
     try {
       if (data.membershipType === 'member') {
@@ -516,6 +525,26 @@ export class MembersService {
     if (!member || member.branchId !== scope) {
       throw new NotFoundException('Member not found');
     }
+  }
+
+  /** Life stage after an edit. A field missing from the edit comes from the saved member. */
+  private async updatedLifeStage(
+    id: string,
+    data: Pick<MemberUpdate, 'birthdate' | 'civilStatus'>,
+  ) {
+    let { birthdate, civilStatus } = data;
+    if (!birthdate || !civilStatus) {
+      const current = await this.prisma.member.findUnique({
+        where: { id },
+        select: { birthdate: true, civilStatus: true },
+      });
+      if (!current) {
+        throw new NotFoundException('Member not found');
+      }
+      birthdate ??= current.birthdate;
+      civilStatus ??= current.civilStatus;
+    }
+    return lifeStageFor(birthdate, civilStatus);
   }
 
   private async requireBranch(branchId: string) {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
+import { lifeStageLabel, previewLifeStage } from "@repo/ui/lib/life-stage";
 import { Modal } from "@repo/ui/modal";
 import { toast } from "sonner";
 import {
@@ -76,6 +77,7 @@ export function MemberPersonalTab({
   const [draft, setDraft] = React.useState<Draft>(() =>
     draftFromMember(member),
   );
+  const draftLifeStage = previewLifeStage(draft.birthdate, draft.civilStatus);
   const [saving, setSaving] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
@@ -340,6 +342,10 @@ export function MemberPersonalTab({
                   </SelectContent>
                 </Select>
               </EditRow>
+              <ReadOnlyRow
+                label="Life stage"
+                value={draftLifeStage ? lifeStageLabel(draftLifeStage) : ""}
+              />
             </EditSection>
 
             <EditSection title="Contact">
@@ -461,6 +467,10 @@ export function MemberPersonalTab({
               <ViewField
                 label="Civil status"
                 value={labelize(member.civilStatus)}
+              />
+              <ViewField
+                label="Life stage"
+                value={lifeStageLabel(member.lifeStage)}
               />
             </ViewSection>
 

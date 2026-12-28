@@ -158,6 +158,17 @@ enum CivilStatus {
   separated
 }
 
+/// Worked out from birthdate and civil status, never entered by hand.
+/// The rules live in src/members/life-stage.ts.
+enum LifeStage {
+  kids
+  youth
+  young_adult
+  young_married
+  married
+  seniors
+}
+
 enum Weekday {
   sunday
   monday
@@ -358,6 +369,8 @@ model Member {
   birthdate      DateTime        @db.Date
   gender         Gender
   civilStatus    CivilStatus
+  /// Set on create, on birthdate or civil status edits, and refreshed every 1st of the month.
+  lifeStage      LifeStage
   roles          Role[]
   branchId       String
   branch         ChurchBranch    @relation(fields: [branchId], references: [id])
