@@ -177,6 +177,7 @@ export class DgroupService {
       select: {
         id: true,
         name: true,
+        description: true,
         days: true,
         time: true,
         frequency: true,
@@ -210,6 +211,7 @@ export class DgroupService {
       return {
         id: meeting.id,
         name: meeting.name,
+        description: meeting.description,
         days: meeting.days,
         time: meeting.time,
         frequency: meeting.frequency,

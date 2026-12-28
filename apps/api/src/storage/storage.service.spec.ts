@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
-import { HeadObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { HeadObjectCommand } from '@aws-sdk/client-s3';
 import { StorageService } from './storage.service.js';
-import { r2ConfigFromEnv } from './storage.keys.js';
+import { MEDIA_PREFIX, r2ConfigFromEnv } from './storage.keys.js';
 
 const ENV_KEYS = [
   'R2_ACCESS_KEY_ID',
@@ -57,6 +57,17 @@ describe('StorageService', () => {
     expect(upload.expiresAt).toEqual(expect.any(String));
   });
 
+  it('keeps media library uploads under their own prefix', async () => {
+    const service = new StorageService();
+    const upload = await service.createUpload(
+      'guide.pdf',
+      'application/pdf',
+      MEDIA_PREFIX,
+    );
+
+    expect(upload.key).toMatch(/^uploads\/media\/[0-9a-f-]{36}\/guide\.pdf$/);
+  });
+
   it('rejects an empty filename', async () => {
     const service = new StorageService();
 
@@ -97,45 +108,5 @@ describe('StorageService', () => {
       BadRequestException,
     );
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it('lists only file objects under uploads/', async () => {
-    const service = new StorageService();
-    const send = vi.spyOn(service['client'], 'send').mockResolvedValue({
-      Contents: [
-        {
-          Key: 'uploads/older.txt',
-          Size: 4,
-          LastModified: new Date('2026-01-01T00:00:00.000Z'),
-        },
-        { Key: 'uploads/', Size: 0 },
-        {
-          Key: 'uploads/newer.txt',
-          Size: 8,
-          LastModified: new Date('2026-02-01T00:00:00.000Z'),
-        },
-      ],
-    } as never);
-
-    await expect(service.list()).resolves.toEqual({
-      objects: [
-        {
-          key: 'uploads/newer.txt',
-          size: 8,
-          lastModified: '2026-02-01T00:00:00.000Z',
-        },
-        {
-          key: 'uploads/older.txt',
-          size: 4,
-          lastModified: '2026-01-01T00:00:00.000Z',
-        },
-      ],
-    });
-    expect(send.mock.calls[0]?.[0]).toBeInstanceOf(ListObjectsV2Command);
-    expect(send.mock.calls[0]?.[0].input).toMatchObject({
-      Bucket: 'test-bucket',
-      Prefix: 'uploads/',
-      MaxKeys: 100,
-    });
   });
 });

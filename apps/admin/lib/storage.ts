@@ -1,11 +1,3 @@
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-
-export type StoredObject = {
-  key: string;
-  size: number;
-  lastModified: string | null;
-};
-
 type SignedUpload = {
   key: string;
   url: string;
@@ -15,12 +7,15 @@ type SignedUpload = {
 export async function uploadFile(
   file: File,
   options?: {
+    /** Route that issues the signed upload URL. Defaults to article files. */
+    endpoint?: string;
     onProgress?: (loaded: number, total: number) => void;
     signal?: AbortSignal;
   },
 ): Promise<{ key: string }> {
   const contentType = file.type || "application/octet-stream";
-  const ticket = await requestJson<SignedUpload>("/api/storage/uploads", {
+  const endpoint = options?.endpoint ?? "/api/storage/uploads";
+  const ticket = await requestJson<SignedUpload>(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ filename: file.name, contentType }),
@@ -34,17 +29,13 @@ export function describeObject(
   key: string,
 ): Promise<{ size: number; contentType: string }> {
   return requestJson(
-    `/storage/objects/details?key=${encodeURIComponent(key)}`,
+    `/api/storage/objects/details?key=${encodeURIComponent(key)}`,
   );
-}
-
-export function listObjects(): Promise<{ objects: StoredObject[] }> {
-  return requestJson("/storage/objects");
 }
 
 export async function presignDownload(key: string): Promise<string> {
   const ticket = await requestJson<{ url: string }>(
-    `/storage/downloads?key=${encodeURIComponent(key)}`,
+    `/api/storage/downloads?key=${encodeURIComponent(key)}`,
   );
   return ticket.url;
 }
@@ -54,7 +45,7 @@ export async function downloadObject(key: string): Promise<void> {
 }
 
 export function deleteObject(key: string): Promise<{ deleted: true }> {
-  return requestJson(`/storage/objects?key=${encodeURIComponent(key)}`, {
+  return requestJson(`/api/storage/objects?key=${encodeURIComponent(key)}`, {
     method: "DELETE",
   });
 }
@@ -98,11 +89,14 @@ function putFile(
   });
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = path.startsWith("/api/") ? path : `${apiUrl}${path}`;
-  const response = await fetch(url, init);
+/** Calls a same-origin `/api` route and throws the API's message on failure. */
+export async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(path, init);
   if (!response.ok) {
-    let detail = `Storage request failed (${response.status})`;
+    let detail = `Request failed (${response.status})`;
     try {
       const body = (await response.json()) as { message?: unknown };
       if (typeof body.message === "string") {

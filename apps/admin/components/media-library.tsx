@@ -1,7 +1,16 @@
 "use client";
 
 import * as React from "react";
+import {
+  CopyIcon,
+  DownloadIcon,
+  SearchIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import {
   Table,
@@ -11,218 +20,301 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/components/table";
+import { Modal } from "@repo/ui/modal";
 import {
-  deleteObject,
-  downloadObject,
-  listObjects,
-  uploadFile,
-  type StoredObject,
-} from "../lib/storage";
+  deleteMedia,
+  downloadMedia,
+  formatBytes,
+  listMedia,
+  type MediaItem,
+} from "../lib/media";
+import { UploadMediaDialog } from "./upload-media-dialog";
 import { useCanWrite } from "./write-access";
+
+const COLUMN_COUNT = 4;
+
+const headerClassName =
+  "border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase";
+
+const cellClassName = "border-b bg-card group-hover:bg-muted/50";
 
 export function MediaLibrary() {
   const canWrite = useCanWrite();
-  const [objects, setObjects] = React.useState<StoredObject[]>([]);
-  const [file, setFile] = React.useState<File | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [uploading, setUploading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const inputRef = React.useRef<HTMLInputElement>(null);
-
-  const refresh = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await listObjects();
-      setObjects(result.objects);
-    } catch {
-      setError("Could not load files.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [items, setItems] = React.useState<MediaItem[] | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const [uploadOpen, setUploadOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState<MediaItem | null>(null);
 
   React.useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+    void listMedia()
+      .then((list) => {
+        if (!cancelled) {
+          setItems(list);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  async function onUpload(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!file) {
-      return;
-    }
+  const search = query.trim().toLowerCase();
+  const visible = (items ?? []).filter(
+    (item) =>
+      item.name.toLowerCase().includes(search) ||
+      item.fileName.toLowerCase().includes(search),
+  );
 
-    setUploading(true);
-    setError(null);
+  async function copyLink(item: MediaItem) {
     try {
-      await uploadFile(file);
-      setFile(null);
-      if (inputRef.current) {
-        inputRef.current.value = "";
-      }
-      await refresh();
+      await navigator.clipboard.writeText(item.link);
+      toast.success("Link copied.");
     } catch {
-      setError("Could not upload that file.");
-    } finally {
-      setUploading(false);
+      toast.error("Could not copy the link.");
     }
   }
 
-  async function onDownload(key: string) {
-    setError(null);
+  async function download(item: MediaItem) {
     try {
-      await downloadObject(key);
+      await downloadMedia(item.id);
     } catch {
-      setError("Could not download that file.");
-    }
-  }
-
-  async function onDelete(key: string) {
-    setError(null);
-    try {
-      await deleteObject(key);
-      await refresh();
-    } catch {
-      setError("Could not delete that file.");
+      toast.error("Could not download that file.");
     }
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-      <div className="flex flex-col gap-1">
-        <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
-          Content
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight">Media library</h1>
-        <p className="max-w-lg text-muted-foreground">
-          Store sermon audio, notes, and downloadable files in one place.
-        </p>
+    <div className="flex flex-1 flex-col gap-6 bg-background p-6 lg:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-bold tracking-[0.18em] text-primary uppercase">
+            Content
+          </p>
+          <h1 className="text-3xl font-bold tracking-tight">Media library</h1>
+          <p className="max-w-lg text-muted-foreground">
+            Files to share or link from the website. Anyone with a copied link
+            can download the file.
+          </p>
+        </div>
+        {canWrite ? (
+          <Button size="lg" onClick={() => setUploadOpen(true)}>
+            <UploadIcon data-icon="inline-start" />
+            Upload file
+          </Button>
+        ) : null}
       </div>
 
-      {canWrite ? (
-        <form
-          onSubmit={onUpload}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            aria-label="File to upload"
-            className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          />
-          <Button type="submit" disabled={!file || uploading}>
-            {uploading ? "Uploading..." : "Upload"}
-          </Button>
-        </form>
-      ) : null}
-
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-
-      <div className="overflow-hidden rounded-md border">
-        <Table>
+      <div className="min-w-0 overflow-hidden rounded-md border bg-card">
+        <Table className="border-separate border-spacing-0">
           <TableHeader>
-            <TableRow>
-              <TableHead className="text-muted-foreground font-bold">
-                File
-              </TableHead>
-              <TableHead className="text-muted-foreground font-bold">
-                Size
-              </TableHead>
-              <TableHead className="text-muted-foreground font-bold">
-                Uploaded
-              </TableHead>
-              <TableHead className="w-40">
-                <span className="sr-only">Actions</span>
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                colSpan={COLUMN_COUNT}
+                className="h-auto border-b bg-primary/15 py-2"
+              >
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search files..."
+                    aria-label="Search files"
+                    className="bg-card pl-8"
+                  />
+                </div>
               </TableHead>
             </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={headerClassName}>Name</TableHead>
+              <TableHead className={headerClassName}>Size</TableHead>
+              <TableHead className={headerClassName}>Date uploaded</TableHead>
+              <TableHead className={headerClassName}>Actions</TableHead>
+            </TableRow>
           </TableHeader>
-          <TableBody>
-            {objects.map((object) => (
-              <TableRow key={object.key}>
-                <TableCell className="max-w-xs truncate font-medium">
-                  {fileName(object.key)}
-                </TableCell>
-                <TableCell>{formatBytes(object.size)}</TableCell>
-                <TableCell>{formatDate(object.lastModified)}</TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void onDownload(object.key)}
-                    >
-                      Download
-                    </Button>
-                    {canWrite ? (
+          <TableBody className="[&_tr:last-child_td]:border-b-0">
+            {failed ? (
+              <MessageRow>
+                Could not load files. Refresh the page to try again.
+              </MessageRow>
+            ) : items === null ? (
+              <MediaSkeletonRows />
+            ) : visible.length === 0 ? (
+              <MessageRow>
+                {items.length === 0
+                  ? "No files yet."
+                  : "No files match your search."}
+              </MessageRow>
+            ) : (
+              visible.map((item) => (
+                <TableRow key={item.id} className="group hover:bg-transparent">
+                  <TableCell className={cellClassName}>
+                    <div className="max-w-xs">
+                      <span className="block truncate font-semibold">
+                        {item.name}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.fileName}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className={cellClassName}>
+                    {formatBytes(item.size)}
+                  </TableCell>
+                  <TableCell className={cellClassName}>
+                    {formatDate(item.createdAt)}
+                  </TableCell>
+                  <TableCell className={cellClassName}>
+                    <div className="flex gap-2">
                       <Button
-                        type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => void onDelete(object.key)}
+                        aria-label={`Copy link to ${item.name}`}
+                        onClick={() => void copyLink(item)}
                       >
-                        Delete
+                        <CopyIcon data-icon="inline-start" />
+                        Copy link
                       </Button>
-                    ) : null}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-            {objects.length === 0 && loading
-              ? Array.from({ length: 5 }, (_, index) => (
-                  <TableRow key={index}>
-                    <TableCell>
-                      <Skeleton className="h-4 w-56" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-16" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-24" />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-2">
-                        <Skeleton className="h-8 w-24" />
-                        <Skeleton className="h-8 w-16" />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              : null}
-            {objects.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={4} className="text-muted-foreground">
-                  No files yet.
-                </TableCell>
-              </TableRow>
-            ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Download ${item.name}`}
+                        onClick={() => void download(item)}
+                      >
+                        <DownloadIcon data-icon="inline-start" />
+                        Download
+                      </Button>
+                      {canWrite ? (
+                        <Button
+                          variant="destructive"
+                          size="icon-sm"
+                          aria-label={`Delete ${item.name}`}
+                          onClick={() => setDeleting(item)}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>
+
+      <UploadMediaDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        onUploaded={(item) =>
+          setItems((current) => [item, ...(current ?? [])])
+        }
+      />
+      {deleting ? (
+        <DeleteMediaDialog
+          item={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(id) =>
+            setItems(
+              (current) => current?.filter((item) => item.id !== id) ?? null,
+            )
+          }
+        />
+      ) : null}
     </div>
   );
 }
 
-function fileName(key: string): string {
-  return key.split("/").pop() || key;
+function DeleteMediaDialog({
+  item,
+  onClose,
+  onDeleted,
+}: {
+  item: MediaItem;
+  onClose: () => void;
+  onDeleted: (id: string) => void;
+}) {
+  const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function remove() {
+    setPending(true);
+    setError(null);
+    try {
+      await deleteMedia(item.id);
+      toast.success(`${item.name} deleted.`);
+      onDeleted(item.id);
+      onClose();
+    } catch {
+      setError("Could not delete that file. Please try again.");
+      setPending(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onOpenChange={onClose}
+      icon={<Trash2Icon />}
+      title="Delete file"
+      description="This action cannot be undone."
+      confirmLabel={pending ? "Deleting..." : "Delete"}
+      pending={pending}
+      onConfirm={() => void remove()}
+    >
+      <p>
+        You are about to permanently delete{" "}
+        <span className="font-semibold text-foreground">“{item.name}”</span>.
+        Links to it will stop working, including any download button on the
+        website that uses it.
+      </p>
+      {error ? (
+        <p className="text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
+  );
 }
 
-function formatBytes(size: number): string {
-  if (size < 1024) {
-    return `${size} B`;
-  }
-  if (size < 1024 * 1024) {
-    return `${(size / 1024).toFixed(1)} KB`;
-  }
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+function MessageRow({ children }: { children: React.ReactNode }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell
+        colSpan={COLUMN_COUNT}
+        className="bg-card py-8 text-center text-sm text-muted-foreground"
+      >
+        {children}
+      </TableCell>
+    </TableRow>
+  );
 }
 
-function formatDate(value: string | null): string {
-  if (!value) {
-    return "—";
-  }
-  return new Date(value).toLocaleDateString(undefined, {
+export function MediaSkeletonRows() {
+  return Array.from({ length: 5 }, (_, index) => (
+    <TableRow key={index} className="hover:bg-transparent">
+      <TableCell className={cellClassName}>
+        <Skeleton className="h-8 w-56" />
+      </TableCell>
+      <TableCell className={cellClassName}>
+        <Skeleton className="h-4 w-16" />
+      </TableCell>
+      <TableCell className={cellClassName}>
+        <Skeleton className="h-4 w-24" />
+      </TableCell>
+      <TableCell className={cellClassName}>
+        <Skeleton className="h-8 w-52" />
+      </TableCell>
+    </TableRow>
+  ));
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",

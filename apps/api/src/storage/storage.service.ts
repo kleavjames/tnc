@@ -3,14 +3,12 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
-  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   URL_TTL_SECONDS,
-  UPLOAD_PREFIX,
   assertUploadKey,
   attachmentDisposition,
   contentTypeOrDefault,
@@ -26,12 +24,6 @@ export type SignedUrl = {
 
 export type UploadTicket = SignedUrl & {
   key: string;
-};
-
-export type StoredObject = {
-  key: string;
-  size: number;
-  lastModified: string | null;
 };
 
 @Injectable()
@@ -57,8 +49,9 @@ export class StorageService {
   async createUpload(
     filename: string,
     contentType: string,
+    prefix?: string,
   ): Promise<UploadTicket> {
-    const key = objectKeyFor(filename);
+    const key = objectKeyFor(filename, prefix);
     const type = contentTypeOrDefault(contentType);
     const url = await getSignedUrl(
       this.client,
@@ -71,39 +64,6 @@ export class StorageService {
     );
 
     return { key, url, expiresAt: expiresAt() };
-  }
-
-  async list(): Promise<{ objects: StoredObject[] }> {
-    const result = await this.client.send(
-      new ListObjectsV2Command({
-        Bucket: this.config.bucket,
-        Prefix: UPLOAD_PREFIX,
-        MaxKeys: 100,
-      }),
-    );
-
-    const objects = (result.Contents ?? [])
-      .flatMap((item) => {
-        if (!item.Key || item.Key.endsWith('/')) {
-          return [];
-        }
-
-        return [
-          {
-            key: item.Key,
-            size: item.Size ?? 0,
-            lastModified: item.LastModified?.toISOString() ?? null,
-          },
-        ];
-      })
-      .sort((a, b) => {
-        if (a.lastModified === b.lastModified) {
-          return a.key < b.key ? 1 : -1;
-        }
-        return (b.lastModified ?? '') < (a.lastModified ?? '') ? -1 : 1;
-      });
-
-    return { objects };
   }
 
   async describe(key: string): Promise<{ size: number; contentType: string }> {

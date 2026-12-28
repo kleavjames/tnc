@@ -39,7 +39,25 @@ export default function ContentsLoading() {
             <Skeleton className="h-9 w-16" />
           </CardContent>
         </Card>
-        <Card className="h-full xl:col-span-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base font-semibold">
+              Prayer and Fasting PDF
+            </CardTitle>
+            <CardDescription>
+              File behind the “Download PDF” button on the Prayer and Fasting
+              page. PDFs come from the Media library.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label>PDF</Label>
+              <Skeleton className="h-9 w-full" />
+            </div>
+            <Skeleton className="h-9 w-16" />
+          </CardContent>
+        </Card>
+        <Card className="h-full md:col-span-2 xl:col-span-3">
           <CardHeader>
             <CardTitle className="text-base font-semibold">Series</CardTitle>
             <CardDescription>

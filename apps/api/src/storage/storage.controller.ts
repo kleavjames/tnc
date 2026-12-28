@@ -12,12 +12,12 @@ import { Permission, PermissionGuard } from '../auth/permission.guard.js';
 import { StorageService } from './storage.service.js';
 
 @Controller('storage')
+@UseGuards(AuthGuard, PermissionGuard)
+@Permission('content')
 export class StorageController {
   constructor(private readonly storage: StorageService) {}
 
   @Post('uploads')
-  @UseGuards(AuthGuard, PermissionGuard)
-  @Permission('content')
   createUpload(
     @Body() body: { filename?: unknown; contentType?: unknown } | undefined,
   ) {
@@ -25,11 +25,6 @@ export class StorageController {
       typeof body?.filename === 'string' ? body.filename : '',
       typeof body?.contentType === 'string' ? body.contentType : '',
     );
-  }
-
-  @Get('objects')
-  list() {
-    return this.storage.list();
   }
 
   @Get('objects/details')

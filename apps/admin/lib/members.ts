@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { type LifeStage, isLifeStage } from "@repo/ui/lib/life-stage";
 import { type AccessRole, isAccessRole } from "./accounts";
 import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
@@ -18,6 +19,7 @@ export type Member = {
   birthdate: string;
   gender: "male" | "female";
   civilStatus: "single" | "married" | "widowed" | "separated";
+  lifeStage: LifeStage;
   isDgroupLeader: boolean;
   preTrueLife: boolean;
   trueLife: boolean;
@@ -153,6 +155,7 @@ function parseMember(value: unknown): Member | null {
     !isStatus(record.status) ||
     !isGender(record.gender) ||
     !isCivilStatus(record.civilStatus) ||
+    !isLifeStage(record.lifeStage) ||
     !isBranch(record.branch)
   ) {
     return null;
@@ -183,6 +186,7 @@ function parseMember(value: unknown): Member | null {
     birthdate: record.birthdate,
     gender: record.gender,
     civilStatus: record.civilStatus,
+    lifeStage: record.lifeStage,
     isDgroupLeader: record.isDgroupLeader,
     preTrueLife: record.preTrueLife,
     trueLife: record.trueLife,
