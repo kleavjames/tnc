@@ -141,9 +141,28 @@ model ArticleLocale {
 model Content {
   id           String   @id @default("site")
   latestSermon String   @default("")
+  /// PDF behind the Prayer and Fasting download button. The button is hidden when null.
+  prayerFastingMediaId String?
+  prayerFastingMedia   Media?   @relation(fields: [prayerFastingMediaId], references: [id], onDelete: SetNull)
   updatedAt    DateTime @updatedAt
 
   @@map("content")
+}
+
+/// A file uploaded through the admin Media library. Article files are not listed here.
+/// `key` is a Cloudflare R2 object key under `uploads/media/`.
+model Media {
+  id          String    @id @default(cuid())
+  name        String
+  key         String    @unique
+  /// Bytes, read from R2 after the upload finishes.
+  size        Int
+  contentType String
+  contents    Content[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("media")
 }
 
 enum Gender {

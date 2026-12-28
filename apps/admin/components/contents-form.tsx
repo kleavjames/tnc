@@ -14,7 +14,9 @@ import { Label } from "@repo/ui/components/label";
 import { cn } from "@repo/ui/lib/utils";
 import { ChipInput } from "@/components/chip-input";
 import type { SiteContent } from "@/lib/content";
+import type { MediaItem } from "@/lib/media";
 import type { SeriesItem } from "@/lib/series";
+import { PrayerFastingCard } from "./prayer-fasting-card";
 import { useCanWrite } from "./write-access";
 
 const fieldClass =
@@ -23,9 +25,11 @@ const fieldClass =
 export function ContentsForm({
   content,
   series,
+  pdfs,
 }: {
   content: SiteContent;
   series: SeriesItem[];
+  pdfs: MediaItem[];
 }) {
   const canWrite = useCanWrite();
   const [latestSermon, setLatestSermon] = useState(content.latestSermon);
@@ -170,7 +174,11 @@ export function ContentsForm({
             ) : null}
           </CardContent>
         </Card>
-        <Card className="h-full xl:col-span-2">
+        <PrayerFastingCard
+          mediaId={content.prayerFastingMediaId}
+          pdfs={pdfs}
+        />
+        <Card className="h-full md:col-span-2 xl:col-span-3">
           <CardHeader>
             <CardTitle className="text-base font-semibold">Series</CardTitle>
             <CardDescription>

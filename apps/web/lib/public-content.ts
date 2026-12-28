@@ -1,5 +1,6 @@
 export type PublicContent = {
   latestSermon: string;
+  prayerFastingMediaId: string | null;
 };
 
 export function apiBaseUrl(): string {
@@ -33,5 +34,9 @@ export async function getPublicContent(): Promise<PublicContent> {
   return {
     latestSermon:
       typeof record.latestSermon === "string" ? record.latestSermon : "",
+    prayerFastingMediaId:
+      typeof record.prayerFastingMediaId === "string"
+        ? record.prayerFastingMediaId
+        : null,
   };
 }

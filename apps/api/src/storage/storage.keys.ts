@@ -9,6 +9,8 @@ const REQUIRED_ENV = [
 ] as const;
 
 export const UPLOAD_PREFIX = 'uploads/';
+/** Media library files. Everything else under `uploads/` belongs to articles. */
+export const MEDIA_PREFIX = `${UPLOAD_PREFIX}media/`;
 export const URL_TTL_SECONDS = 900;
 
 export type R2Config = {
@@ -46,8 +48,11 @@ export function safeFilename(filename: string): string {
   return trimmed;
 }
 
-export function objectKeyFor(filename: string): string {
-  return `${UPLOAD_PREFIX}${randomUUID()}/${safeFilename(filename)}`;
+export function objectKeyFor(
+  filename: string,
+  prefix: string = UPLOAD_PREFIX,
+): string {
+  return `${prefix}${randomUUID()}/${safeFilename(filename)}`;
 }
 
 export function assertUploadKey(key: string): void {

@@ -1,20 +1,16 @@
 import type { Metadata } from "next";
-import { Bebas_Neue, Instrument_Serif } from "next/font/google";
 import Image from "next/image";
 import { DownloadIcon, MapPinIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { cn } from "@repo/ui/lib/utils";
-
-const serif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: "italic",
-});
-
-const condensed = Bebas_Neue({
-  subsets: ["latin"],
-  weight: "400",
-});
+import { getPublicContent } from "@/lib/public-content";
+import { FastingGuide } from "./_components/fasting-guide";
+import { FastingKinds } from "./_components/fasting-kinds";
+import { HowToPray } from "./_components/how-to-pray";
+import { PastorMessage } from "./_components/pastor-message";
+import { BrushStroke, condensed, serif } from "./_components/shared";
+import { StartAndEnd } from "./_components/start-and-end";
+import { WhyFast } from "./_components/why-fast";
 
 export const metadata: Metadata = {
   title: "Faith in the Fire",
@@ -51,20 +47,17 @@ const days = [
   },
 ];
 
-function BrushStroke({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 720 70"
-      className={cn("fill-[#f4520f]", className)}
-    >
-      <path d="M8 66C70 38 150 20 262 14c96-5 190-6 292-4l-6 6c60-1 112 1 166 8-74-2-132-1-190 2l8-6c-92 1-168 5-238 12C190 40 102 50 8 66Z" />
-      <path d="M70 62c52-24 128-36 214-40-70 9-138 21-214 40ZM420 24c80-8 170-8 262 0-92-1-176 0-262 0Z" />
-    </svg>
-  );
+/** The page must still load when the API is down, so a failure only hides the button. */
+async function pdfMediaId(): Promise<string | null> {
+  try {
+    return (await getPublicContent()).prayerFastingMediaId;
+  } catch {
+    return null;
+  }
 }
 
-export default function PrayerAndFasting() {
+export default async function PrayerAndFasting() {
+  const mediaId = await pdfMediaId();
   return (
     <main className="flex flex-1 flex-col overflow-hidden bg-[#f3f2f1] text-[#0a0a0a]">
       <div className="flex flex-col items-center px-6 py-16 text-center lg:py-20">
@@ -122,15 +115,33 @@ export default function PrayerAndFasting() {
           <span aria-hidden="true" className="h-0.5 flex-1 bg-current" />
         </div>
 
-        <Button
-          type="button"
-          size="xl"
-          className="mt-12 bg-[#0a0a0a] text-white hover:bg-[#0a0a0a]/85"
-        >
-          <DownloadIcon data-icon="inline-start" />
-          Download PDF
-        </Button>
+        {mediaId ? (
+          <div className="mt-12 flex w-full max-w-md flex-col items-center gap-3">
+            <Button
+              size="xl"
+              nativeButton={false}
+              render={<a href={`/media/${encodeURIComponent(mediaId)}`} />}
+              className="h-16 w-full gap-3 rounded-full bg-[#f4520f] text-lg font-extrabold tracking-wide text-[#0a0a0a] uppercase shadow-lg ring-4 shadow-[#f4520f]/40 ring-[#f4520f]/25 hover:bg-[#ff6a2b] sm:h-20 sm:text-2xl"
+            >
+              <DownloadIcon
+                data-icon="inline-start"
+                className="size-6 sm:size-7"
+              />
+              Download PDF
+            </Button>
+            <p className="text-sm font-medium text-balance sm:text-base">
+              Get your copy of the prayer and fasting guide.
+            </p>
+          </div>
+        ) : null}
       </div>
+
+      <PastorMessage />
+      <FastingGuide />
+      <WhyFast />
+      <FastingKinds />
+      <StartAndEnd />
+      <HowToPray />
 
       <section
         aria-labelledby="series-overview"
@@ -166,7 +177,7 @@ export default function PrayerAndFasting() {
             <blockquote
               className={cn(
                 serif.className,
-                "max-w-3xl text-2xl leading-snug text-pretty sm:text-3xl",
+                "max-w-3xl text-2xl leading-snug text-pretty italic sm:text-3xl",
               )}
             >
               “In all this you greatly rejoice, though now for a little while
