@@ -28,6 +28,7 @@ import {
   type StylesConfig,
 } from "@repo/ui/components/react-select";
 import { ChoiceGroup } from "@repo/ui/choice-group";
+import { lifeStageLabel, previewLifeStage } from "@repo/ui/lib/life-stage";
 import type { ChurchBranch } from "@/lib/church-branches";
 import { labelize } from "@/lib/member-display";
 import { useCanWrite } from "./write-access";
@@ -177,6 +178,8 @@ export function CreateMemberDialog({
       return next;
     });
   }
+
+  const lifeStage = previewLifeStage(values.birthdate, values.civilStatus);
 
   function patch(partial: Partial<FormValues>) {
     setValues((current) => ({ ...current, ...partial }));
@@ -509,6 +512,14 @@ export function CreateMemberDialog({
                     clearError("civilStatus");
                   }}
                 />
+                {lifeStage ? (
+                  <FieldDescription role="status">
+                    Life stage:{" "}
+                    <span className="font-medium text-foreground">
+                      {lifeStageLabel(lifeStage)}
+                    </span>
+                  </FieldDescription>
+                ) : null}
                 <FieldError>{errors.civilStatus}</FieldError>
               </Field>
 

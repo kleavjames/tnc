@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Trash2Icon, UserRoundIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
+import { lifeStageLabel } from "@repo/ui/lib/life-stage";
 import { Modal } from "@repo/ui/modal";
 import {
   Table,
@@ -365,6 +366,10 @@ function MemberPreview({
         <PreviewField
           label="Civil status"
           value={labelize(member.civilStatus)}
+        />
+        <PreviewField
+          label="Life stage"
+          value={lifeStageLabel(member.lifeStage)}
         />
       </PreviewSection>
       <PreviewSection title="Contact">

@@ -4,6 +4,7 @@ import { SESSION_COOKIE, apiBaseUrl } from "./session-cookie";
 
 export type SiteContent = {
   latestSermon: string;
+  prayerFastingMediaId: string | null;
 };
 
 export async function getContent(): Promise<SiteContent> {
@@ -24,9 +25,16 @@ export async function getContent(): Promise<SiteContent> {
     throw new Error("Could not load site content.");
   }
 
-  const body = (await response.json()) as { latestSermon?: unknown };
+  const body = (await response.json()) as {
+    latestSermon?: unknown;
+    prayerFastingMediaId?: unknown;
+  };
   return {
     latestSermon:
       typeof body.latestSermon === "string" ? body.latestSermon : "",
+    prayerFastingMediaId:
+      typeof body.prayerFastingMediaId === "string"
+        ? body.prayerFastingMediaId
+        : null,
   };
 }

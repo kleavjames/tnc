@@ -65,6 +65,7 @@ const navGroups: NavGroup[] = [
         items: [
           { title: "Resources", href: "/resources" },
           { title: "Contents", href: "/contents" },
+          { title: "Media library", href: "/media" },
         ],
       },
       {

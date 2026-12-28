@@ -1275,6 +1275,11 @@ function DeleteMeetingButton({
   );
 }
 
+type EditableMeeting = Pick<
+  LeaderDgroupMeeting,
+  "id" | "name" | "description" | "days" | "time" | "frequency"
+>;
+
 type MeetingDraft = {
   name: string;
   description: string;
@@ -1293,7 +1298,7 @@ function blankMeetingDraft(): MeetingDraft {
   };
 }
 
-function draftFromMeeting(meeting: LeaderDgroupMeeting): MeetingDraft {
+function draftFromMeeting(meeting: EditableMeeting): MeetingDraft {
   return {
     name: meeting.name,
     description: meeting.description,
@@ -1517,12 +1522,12 @@ function CreateMeetingDialog({
   );
 }
 
-function EditMeetingDialog({
+export function EditMeetingDialog({
   meeting,
   open,
   onOpenChange,
 }: {
-  meeting: LeaderDgroupMeeting;
+  meeting: EditableMeeting;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {

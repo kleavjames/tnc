@@ -19,6 +19,7 @@ import {
   parseToken,
   type RosterRequestType,
 } from './reports.input.js';
+import { webBaseUrl } from '../web-url.js';
 
 export const REPORT_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -594,14 +595,6 @@ function formatDate(date: Date): string {
   const month = String(date.getUTCMonth() + 1).padStart(2, '0');
   const day = String(date.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-function webBaseUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_WEB_URL ??
-    process.env.WEB_ORIGIN ??
-    'http://localhost:3000'
-  ).replace(/\/$/, '');
 }
 
 function prismaCode(error: unknown): string | null {

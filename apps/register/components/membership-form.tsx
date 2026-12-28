@@ -14,6 +14,7 @@ import {
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
+import { lifeStageLabel, previewLifeStage } from "@repo/ui/lib/life-stage";
 import { cn } from "@repo/ui/lib/utils";
 import { ChoiceGroup } from "@repo/ui/choice-group";
 import {
@@ -208,6 +209,7 @@ export function MembershipForm({
   const [submittedName, setSubmittedName] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const lifeStage = previewLifeStage(values.birthdate, values.civilStatus);
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
   const branchOptions = (branches ?? []).map((item) => ({
     value: item.id,
@@ -366,6 +368,14 @@ export function MembershipForm({
                   ? "Your request is in. An admin will review your registration."
                   : "Your registration is in. An admin will review it and approve your membership."}
               </p>
+              {lifeStage ? (
+                <p className="text-muted-foreground">
+                  Life stage:{" "}
+                  <span className="font-medium text-foreground">
+                    {lifeStageLabel(lifeStage)}
+                  </span>
+                </p>
+              ) : null}
             </div>
             <Button
               type="button"
@@ -551,6 +561,14 @@ export function MembershipForm({
                     clearError("civilStatus");
                   }}
                 />
+                {lifeStage ? (
+                  <FieldDescription role="status">
+                    Life stage:{" "}
+                    <span className="font-medium text-foreground">
+                      {lifeStageLabel(lifeStage)}
+                    </span>
+                  </FieldDescription>
+                ) : null}
                 <FieldError>{errors.civilStatus}</FieldError>
               </Field>
 
@@ -592,8 +610,8 @@ export function MembershipForm({
                 <>
                   {invitedMeetings ? (
                     <p role="status" className="text-sm text-muted-foreground">
-                      This invite link is not available right now. You can search
-                      for your dgroup leader below.
+                      This invite link is not available right now. You can
+                      search for your dgroup leader below.
                     </p>
                   ) : null}
                   <JoinDgroupField

@@ -63,6 +63,11 @@ export function publishedCoverUrl(id: string): Promise<string | null> {
   return signedUrl(`/articles/published/${encodeURIComponent(id)}/cover`);
 }
 
+/** Signed download URL for a media library file, or null when it is gone. */
+export function mediaFileUrl(id: string): Promise<string | null> {
+  return signedUrl(`/media/public/${encodeURIComponent(id)}/file`);
+}
+
 async function signedUrl(path: string): Promise<string | null> {
   const response = await fetch(`${apiBaseUrl()}${path}`, { cache: "no-store" });
   if (!response.ok) {

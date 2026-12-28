@@ -970,4 +970,78 @@ describe('MembersService', () => {
 
     expect(create.mock.calls[0][0].data.branchId).toBe('b-a');
   });
+
+  describe('life stage', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2026-12-28T04:00:00.000Z') });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['create', 'createAccepted', 'createPendingInMeeting'] as const)(
+      '%s saves it from birthdate and civil status',
+      async (method) => {
+        const create = vi.fn().mockResolvedValue({ id: 'm1' });
+        const members = service(
+          withTransaction({
+            churchBranch: {
+              findUnique: vi.fn().mockResolvedValue({ id: 'b1' }),
+            },
+            role: { findUnique: vi.fn().mockResolvedValue(null) },
+            member: { findFirst: vi.fn().mockResolvedValue(null), create },
+            dgroupMeeting: {
+              findUnique: vi.fn().mockResolvedValue({
+                id: 'd1',
+                leader: {
+                  isDgroupLeader: true,
+                  status: 'approved',
+                  branchId: 'b1',
+                },
+              }),
+            },
+            dgroupInvitation: { create: vi.fn() },
+          }),
+        );
+        const input = { ...body, dgroupMeetingId: 'd1', lifeStage: 'kids' };
+        if (method === 'create') {
+          await members.create(input);
+        } else {
+          await members[method](undefined, input);
+        }
+
+        expect(create.mock.calls[0][0].data.lifeStage).toBe('young_married');
+      },
+    );
+
+    function updating() {
+      const update = vi.fn().mockResolvedValue(approvedRow);
+      const findUnique = vi.fn().mockResolvedValue({
+        birthdate: new Date('1994-06-12T00:00:00.000Z'),
+        civilStatus: 'single',
+      });
+      return {
+        update,
+        findUnique,
+        members: service({ member: { update, findUnique } }),
+      };
+    }
+
+    it.each([
+      [{ civilStatus: 'married' }, 'young_married'],
+      [{ birthdate: '1960-01-01' }, 'seniors'],
+      [{ birthdate: '2010-01-01', civilStatus: 'single' }, 'youth'],
+    ])('recalculates when %o is edited', async (edit, expected) => {
+      const { members, update } = updating();
+      await members.update(undefined, 'm1', edit);
+      expect(update.mock.calls[0][0].data.lifeStage).toBe(expected);
+    });
+
+    it('leaves it alone on other edits', async () => {
+      const { members, update, findUnique } = updating();
+      await members.update(undefined, 'm1', { firstName: 'Ana' });
+      expect(update.mock.calls[0][0].data).toEqual({ firstName: 'Ana' });
+      expect(findUnique).not.toHaveBeenCalled();
+    });
+  });
 });

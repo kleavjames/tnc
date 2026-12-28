@@ -16,6 +16,19 @@ describe('parseContentPatch', () => {
     ).toEqual({ latestSermon: 'https://youtube.com/watch?v=abc' });
   });
 
+  it('accepts a media id, or null to clear it', () => {
+    expect(parseContentPatch({ prayerFastingMediaId: 'm1' })).toEqual({
+      prayerFastingMediaId: 'm1',
+    });
+    expect(parseContentPatch({ prayerFastingMediaId: null })).toEqual({
+      prayerFastingMediaId: null,
+    });
+  });
+
+  it('rejects an empty patch', () => {
+    expect(() => parseContentPatch({})).toThrow(BadRequestException);
+  });
+
   it('rejects invalid URLs', () => {
     expect(() =>
       parseContentPatch({ latestSermon: 'not-a-url' }),

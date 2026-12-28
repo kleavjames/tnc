@@ -21,6 +21,7 @@ import {
   FieldLabel,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { lifeStageLabel, previewLifeStage } from "@repo/ui/lib/life-stage";
 import type { ChurchBranch } from "@/lib/church-branches";
 
 const GENDERS = [
@@ -125,6 +126,8 @@ export function CreateMemberDialog({
       return next;
     });
   }
+
+  const lifeStage = previewLifeStage(values.birthdate, values.civilStatus);
 
   function patch(partial: Partial<FormValues>) {
     setValues((current) => ({ ...current, ...partial }));
@@ -387,6 +390,14 @@ export function CreateMemberDialog({
                     clearError("civilStatus");
                   }}
                 />
+                {lifeStage ? (
+                  <FieldDescription role="status">
+                    Life stage:{" "}
+                    <span className="font-medium text-foreground">
+                      {lifeStageLabel(lifeStage)}
+                    </span>
+                  </FieldDescription>
+                ) : null}
                 <FieldError>{errors.civilStatus}</FieldError>
               </Field>
 

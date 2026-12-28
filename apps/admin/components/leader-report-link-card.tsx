@@ -9,15 +9,34 @@ import { reportLinkMessage } from "@/lib/report-link-message";
 import type { ReportLinkStatus } from "@/lib/reports";
 import { useCanWrite } from "./write-access";
 
-export function LeaderReportLinkCard({
-  leaderId,
-  firstName,
-  initial,
-}: {
+type LeaderReportLinkProps = {
   leaderId: string;
   firstName: string;
   initial: ReportLinkStatus;
-}) {
+};
+
+export function LeaderReportLinkCard(props: LeaderReportLinkProps) {
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-semibold tracking-tight">Public link</h2>
+          <p className="text-sm text-muted-foreground">
+            Share a week-long link so this leader can report without signing in.
+            Generating a new link replaces the previous one.
+          </p>
+        </div>
+        <LeaderReportLinkControls {...props} />
+      </CardContent>
+    </Card>
+  );
+}
+
+export function LeaderReportLinkControls({
+  leaderId,
+  firstName,
+  initial,
+}: LeaderReportLinkProps) {
   const canWrite = useCanWrite();
   const [status, setStatus] = React.useState(initial);
   const [url, setUrl] = React.useState<string | null>(null);
@@ -91,65 +110,56 @@ export function LeaderReportLinkCard({
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold tracking-tight">Public link</h2>
-          <p className="text-sm text-muted-foreground">
-            Share a week-long link so this leader can report without signing in.
-            Generating a new link replaces the previous one.
-          </p>
+    <div className="flex flex-col gap-4">
+      {status.active && status.expiresAt ? (
+        <p className="text-sm">
+          Active until {formatExpiry(status.expiresAt)}.
+          {url ? null : " Generate again if you need to copy a new URL."}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">No active link.</p>
+      )}
+      {message ? (
+        <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm wrap-anywhere whitespace-pre-line">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {canWrite ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void generate()}
+          >
+            <LinkIcon />
+            {status.active ? "Generate new link" : "Generate link"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!message || busy !== null}
+            onClick={() => void copy()}
+          >
+            <CopyIcon />
+            Copy
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!status.active || busy !== null}
+            onClick={() => void revoke()}
+          >
+            <UnlinkIcon />
+            Revoke
+          </Button>
         </div>
-        {status.active && status.expiresAt ? (
-          <p className="text-sm">
-            Active until {formatExpiry(status.expiresAt)}.
-            {url ? null : " Generate again if you need to copy a new URL."}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">No active link.</p>
-        )}
-        {message ? (
-          <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm wrap-anywhere whitespace-pre-line">
-            {message}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {canWrite ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => void generate()}
-            >
-              <LinkIcon />
-              {status.active ? "Generate new link" : "Generate link"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!message || busy !== null}
-              onClick={() => void copy()}
-            >
-              <CopyIcon />
-              Copy
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!status.active || busy !== null}
-              onClick={() => void revoke()}
-            >
-              <UnlinkIcon />
-              Revoke
-            </Button>
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
+      ) : null}
+    </div>
   );
 }
 

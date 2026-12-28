@@ -254,6 +254,7 @@ describe('DgroupService', () => {
       select: {
         id: true,
         name: true,
+        description: true,
         days: true,
         time: true,
         frequency: true,
@@ -282,6 +283,7 @@ describe('DgroupService', () => {
       {
         id: 'meet1',
         name: 'Youth',
+        description: 'Friday group',
         days: ['friday'],
         time: '19:00',
         frequency: 'weekly',
@@ -306,6 +308,7 @@ describe('DgroupService', () => {
       {
         id: 'meet1',
         name: 'Youth',
+        description: 'Friday group',
         days: ['friday'],
         time: '19:00',
         frequency: 'weekly',

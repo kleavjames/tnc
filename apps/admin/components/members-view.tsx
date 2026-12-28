@@ -28,6 +28,12 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { Input } from "@repo/ui/components/input";
+import { Label } from "@repo/ui/components/label";
+import {
+  LIFE_STAGES,
+  type LifeStage,
+  lifeStageLabel,
+} from "@repo/ui/lib/life-stage";
 import { Modal } from "@repo/ui/modal";
 import {
   Pagination,
@@ -38,6 +44,14 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@repo/ui/components/pagination";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/components/select";
 import {
   Table,
   TableBody,
@@ -85,6 +99,11 @@ const CIVIL_STATUSES = [
   { value: "separated", label: "Separated" },
 ] as const;
 
+const LIFE_STAGE_OPTIONS: readonly {
+  value: LifeStage | typeof ALL;
+  label: string;
+}[] = [{ value: ALL, label: "All" }, ...LIFE_STAGES];
+
 const MEMBERSHIP_TYPES = [
   { value: ALL, label: "All" },
   { value: "member", label: "Members" },
@@ -117,6 +136,7 @@ export function MembersView({
     React.useState<(typeof DGROUP_LEADERS)[number]["value"]>(ALL);
   const [civilStatus, setCivilStatus] =
     React.useState<(typeof CIVIL_STATUSES)[number]["value"]>(ALL);
+  const [lifeStage, setLifeStage] = React.useState<LifeStage | typeof ALL>(ALL);
   const [membership, setMembership] =
     React.useState<(typeof MEMBERSHIP_TYPES)[number]["value"]>(ALL);
   const [page, setPage] = React.useState(1);
@@ -125,7 +145,14 @@ export function MembersView({
     Record<string, { url: string | null; active: boolean }>
   >({});
   const branches = churchBranches(members);
-  const filters = { branchId, gender, dgroupLeader, civilStatus, membership };
+  const filters = {
+    branchId,
+    gender,
+    dgroupLeader,
+    civilStatus,
+    lifeStage,
+    membership,
+  };
   const visibleMembers = filterMembers(members, query, filters);
   const filtersActive = Object.values(filters).some((value) => value !== ALL);
   const pageCount = Math.max(1, Math.ceil(visibleMembers.length / pageSize));
@@ -194,7 +221,7 @@ export function MembersView({
           <CardHeader>
             <CardTitle>Filters</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-x-10 gap-y-4">
+          <CardContent className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
             <FilterGroup
               id="member-membership-type"
               label="Membership type"
@@ -253,6 +280,16 @@ export function MembersView({
                 setPage(1);
               }}
             />
+            <FilterGroup
+              id="member-life-stage"
+              label="Life stage"
+              value={lifeStage}
+              options={LIFE_STAGE_OPTIONS}
+              onChange={(value) => {
+                setLifeStage(value);
+                setPage(1);
+              }}
+            />
           </CardContent>
         </Card>
       ) : null}
@@ -267,7 +304,7 @@ export function MembersView({
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead
-                  colSpan={6}
+                  colSpan={7}
                   className="h-auto border-b bg-primary/15 py-2"
                 >
                   <div className="relative">
@@ -295,6 +332,9 @@ export function MembersView({
                 <TableHead className="min-w-40 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   Dgroup
                 </TableHead>
+                <TableHead className="min-w-36 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  Life stage
+                </TableHead>
                 <TableHead className="min-w-52 border-b bg-card text-xs font-bold tracking-wide text-muted-foreground uppercase">
                   GLC
                 </TableHead>
@@ -313,7 +353,7 @@ export function MembersView({
               {pageMembers.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell
-                    colSpan={6}
+                    colSpan={7}
                     className="bg-card py-8 text-center text-sm text-muted-foreground"
                   >
                     {emptyMembersMessage(query, filtersActive)}
@@ -420,6 +460,9 @@ function MemberRow({
       </TableCell>
       <TableCell className="min-w-40 border-b bg-card group-hover:bg-muted/50">
         {dgroupStatus(member, canWrite ? () => setAssignOpen(true) : null)}
+      </TableCell>
+      <TableCell className="min-w-36 border-b bg-card group-hover:bg-muted/50">
+        {lifeStageLabel(member.lifeStage)}
       </TableCell>
       <TableCell
         className="min-w-52 border-b bg-card group-hover:bg-muted/50"
@@ -838,14 +881,29 @@ function FilterGroup<T extends string>({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <p className="text-sm font-medium">{label}</p>
-      <ChoiceGroup
-        id={id}
-        label={label}
+      <Label htmlFor={id}>{label}</Label>
+      <Select
         value={value}
-        options={options}
-        onChange={onChange}
-      />
+        items={options}
+        onValueChange={(next) => {
+          if (next !== null) {
+            onChange(next);
+          }
+        }}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -972,6 +1030,7 @@ type MemberFilters = {
   gender: (typeof GENDERS)[number]["value"];
   dgroupLeader: (typeof DGROUP_LEADERS)[number]["value"];
   civilStatus: (typeof CIVIL_STATUSES)[number]["value"];
+  lifeStage: LifeStage | typeof ALL;
   membership: (typeof MEMBERSHIP_TYPES)[number]["value"];
 };
 
@@ -998,6 +1057,9 @@ function filterMembers(
       filters.civilStatus !== ALL &&
       member.civilStatus !== filters.civilStatus
     ) {
+      return false;
+    }
+    if (filters.lifeStage !== ALL && member.lifeStage !== filters.lifeStage) {
       return false;
     }
     if (
